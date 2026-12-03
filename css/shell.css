@@ -22,6 +22,7 @@ body{background:#fff}
 #app{
   display:grid;
   grid-template-columns:minmax(0,1fr);
+  height:100vh;
   height:100dvh;
   overflow:hidden;
 }
@@ -415,4 +416,9 @@ main#views{position:relative;flex:1 1 auto;min-height:0}
 }
 @media (max-width:380px){
   .mini-link{font-size:11px;padding:0 8px}
+}
+
+/* iOS에서 입력할 때 화면이 확대되지 않도록 16px 유지 */
+@media (max-width:999px){
+  #chatInput{font-size:16px}
 }
