@@ -1,0 +1,26 @@
+{
+  "name": "초록이 CHOROKI — 나의 AI 비서",
+  "short_name": "초록이",
+  "description": "일정·업무·기억을 한곳에서 관리하는 개인 AI 비서. 무료 기술만 사용하고 데이터는 내 브라우저에만 저장됩니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#FFFFFF",
+  "theme_color": "#0F7A52",
+  "orientation": "portrait-primary",
+  "categories": ["productivity", "lifestyle", "utilities"],
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "대화", "short_name": "대화", "url": "./index.html#chat" },
+    { "name": "업무", "short_name": "업무", "url": "./index.html#tasks" },
+    { "name": "설정", "short_name": "설정", "url": "./index.html#settings" }
+  ]
+}
