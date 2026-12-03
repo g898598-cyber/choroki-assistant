@@ -824,9 +824,10 @@
     host.innerHTML = AI.ORDER.map(function (p) {
       var d = AI.PROVIDERS[p];
       var has = AI.hasKey(p);
+      var sub = p === 'gemini' ? '무료 추천' : (p === 'openai' ? 'OpenAI API' : 'Anthropic API');
       return '<button class="provider-tab' + (p === cur ? ' is-active' : '') + '" data-provider="' + p + '" role="tab" type="button" aria-selected="' + (p === cur) + '">' +
-        '<b>' + d.title + '</b>' +
-        '<small>' + (has ? '키 저장됨' : '키 없음') + '</small>' +
+        '<b>' + d.name + '</b>' +
+        '<small>' + sub + ' · ' + (has ? '키 저장됨' : '키 없음') + '</small>' +
         (p === cur ? '<i class="pt-dot" aria-hidden="true"></i>' : '') +
       '</button>';
     }).join('');

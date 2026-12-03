@@ -762,8 +762,9 @@ textarea:focus{border-color:var(--green-300);box-shadow:0 0 0 3px rgba(28,184,12
   .phone-frame{max-width:300px}
 }
 @media (max-width:420px){
-  .provider-tabs{grid-template-columns:1fr}
-  .provider-tab{padding:9px 10px}
+  .provider-tab{padding:8px 9px}
+  .provider-tab b{font-size:12px}
+  .provider-tab small{font-size:9.5px;line-height:1.25}
   .head-actions{width:100%;justify-content:flex-start}
   .quiz-q{font-size:16px}
   .bar-row{grid-template-columns:62px 42px 1fr}
