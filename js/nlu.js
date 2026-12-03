@@ -187,9 +187,11 @@
       '· 지침 추가 — “지침 추가: 답은 세 줄 이내로”',
       '· 조회 — “오늘 일정 보여줘”, “업무 현황”',
       '· 완료 — “1번 완료”',
-      '· 쇼츠 스튜디오 — “쇼츠 스튜디오 열어줘”',
-      '· 성향 진단 — “내 AI 성향 진단해줘”',
+      '· 쇼츠 — “쇼츠 만들어 줘” → 대화 안 카드로 스튜디오 열기',
+      '· 성향 진단 — “내 AI 성향 진단해 줘” → 1분 진단 시작',
+      '· 메일 — “메일 확인” → Google 연결 안내',
       '',
+      '말로 시키면 카드가 떠서 한 번에 실행합니다.',
       '자유로운 대화와 자동 계획은 설정에서 Gemini·ChatGPT·Claude 중 하나의 키를 넣으면 켜집니다.'
     ].join('\n');
   }
@@ -243,35 +245,56 @@
       return out;
     }
 
-    /* 쇼츠 스튜디오 */
-    if (/(쇼츠|숏츠)\s*(스튜디오|만들|제작|렌더)/.test(text) || /(영상|쇼츠)\s*(만들|렌더|인코딩)/.test(text)) {
-      out.reply = '쇼츠 스튜디오를 열었습니다.\n· 이미지를 올리거나 “샘플 이미지 3장”을 누르세요.\n· 렌더링을 누르면 실제 .mp4 파일이 만들어집니다.';
-      out.action = { goto: 'shorts' };
-      out.chips = ['쇼츠 스튜디오 열어줘', '업무 현황'];
+    /* 쇼츠 만들기 — 대화 안 카드로 이어집니다 */
+    var wantsShorts = (/(쇼츠|숏츠|릴스|reels)/i.test(text) &&
+        /(만들|제작|생성|렌더|인코딩|편집|찍|열어|시작|해 ?줘|해 ?주세요)/.test(text)) ||
+      /(영상|동영상)\s*(만들|제작|렌더|인코딩|편집)/.test(text);
+    if (wantsShorts) {
+      out.reply = '쇼츠는 여기서 바로 만들 수 있습니다.\n· 아래 카드를 누르면 스튜디오가 열립니다.\n· 사진 여러 장을 넣고 제목·자막을 적은 뒤 “렌더링 시작”을 누르면 실제 9:16 영상(.mp4)이 만들어집니다.';
+      out.card = { type: 'shorts' };
+      if (/(열어|열 |보여|바로)/.test(text)) out.action = { goto: 'shorts' };
+      out.chips = ['쇼츠 스튜디오 열어줘', '업무 보여줘'];
       return out;
     }
 
-    /* 성향 진단 */
-    if (/(성향|진단|mbti|검사|코치)/i.test(text)) {
-      out.reply = '내 AI 성향 진단을 열었습니다.\n8문항 · 약 1분이면 점수와 유형, 성장 미션을 볼 수 있습니다.';
-      out.action = { goto: 'profile' };
-      out.chips = ['내 AI 성향 진단해줘', '오늘 일정 보여줘'];
+    /* 성향 진단 — 대화 안 카드로 이어집니다 */
+    if (/(성향|진단|mbti|검사|쓸\s*것인가|말\s*것인가|코치)/i.test(text)) {
+      out.reply = '내 AI 성향 진단은 8문항, 약 1분입니다.\n점수(/100)와 유형, 6개 지표, 성장 미션까지 나옵니다.\n아래 카드를 누르면 바로 시작합니다.';
+      out.card = { type: 'profile' };
+      if (/(열어|바로)/.test(text)) out.action = { goto: 'profile' };
+      out.chips = ['내 AI 성향 진단 시작', '오늘 일정 보여줘'];
+      return out;
+    }
+
+    /* 메일 확인 */
+    if (/(메일|메일함|받은편지|인박스)/.test(text) && /(확인|보여|읽|정리|봐)/.test(text)) {
+      out.reply = '메일은 Google 계정을 연결하면 앱에서 바로 읽고 요약할 수 있습니다.\n· “연결”에서 Google 클라이언트 ID를 넣고 “Google로 연결”을 누르세요.\n· 연결하기 전에는 어떤 요청도 보내지 않습니다.';
+      out.card = { type: 'mail' };
+      out.chips = ['연결 보여줘', '오늘 일정 보여줘'];
+      return out;
+    }
+
+    /* 연결 화면 */
+    if (/(연결|구글|google|oauth)/i.test(text) && /(열어|보여|설정|확인|어떻게)/.test(text)) {
+      out.reply = 'Google(메일·캘린더·YouTube·Blogger)은 “연결”에서 내 OAuth 클라이언트 ID로 실제 연결합니다.\n12개 모듈의 동작 범위도 거기서 확인할 수 있습니다.';
+      out.card = { type: 'connect' };
+      if (/(열어|바로)/.test(text)) out.action = { goto: 'connect' };
       return out;
     }
 
     /* 업무 조회 */
-    if (/(업무|할 ?일|작업)/.test(text) && /(현황|목록|보여|알려|뭐|뭐가|있어|남았)/.test(text)) {
+    if (/(업무|할 ?일|작업)/.test(text) && /(현황|목록|보여|알려|뭐|뭐가|있어|남았|정리|확인)/.test(text)) {
       out.reply = taskSummary();
-      out.action = { goto: 'tasks' };
+      out.card = { type: 'tasks' };
       out.chips = ['업무 등록: 쇼츠 대본 작성', '오늘 일정 보여줘'];
       return out;
     }
 
     /* 일정 조회 */
-    if (/(일정|스케줄)/.test(text) && /(보여|알려|뭐|뭐가|있어|목록|조회)/.test(text)) {
+    if (/(일정|스케줄)/.test(text) && /(보여|알려|뭐|뭐가|있어|목록|조회|정리|확인|봐|어때)/.test(text)) {
       out.reply = listEvents();
-      out.action = { goto: 'home' };
-      out.chips = ['내일 오전 10시 회의 일정 추가'];
+      out.card = { type: 'agenda' };
+      out.chips = ['내일 오전 10시 회의 일정 추가', '업무 보여줘'];
       return out;
     }
 
@@ -301,9 +324,9 @@
       if (tt.length >= 2) {
         var task = S.addTask({ title: tt, source: '대화' });
         out.reply = '업무로 등록했습니다.\n· ' + tt + '\n· 모듈: ' + D.MODULE_MAP[task.module].name +
-          (S.state.settings.autoRun ? ' · 계획을 자동으로 세웠습니다.' : '\n업무 탭에서 “계획 수립”을 누르면 단계가 만들어집니다.');
-        out.action = { goto: 'tasks' };
-        out.chips = ['업무 현황'];
+          (S.state.settings.autoRun ? ' · 계획을 자동으로 세웠습니다.' : '\n“업무 현황”에서 계획 수립을 누르면 단계가 만들어집니다.');
+        out.card = { type: 'tasks' };
+        out.chips = ['업무 보여줘', '계획 수립하기'];
         return out;
       }
       out.reply = '업무 내용을 함께 말해 주세요. 예) “업무 등록: 쇼츠 대본 작성”';
@@ -319,12 +342,17 @@
         .replace(/(일정|스케줄|약속)\s*(을|를|으로|에|은|는|이|가)?/g, ' ')
         .replace(/(추가|등록|잡아|잡자|넣어|만들어|넣|해줘|해|해주세요|해놔)/g, ' ');
       title = cleanTitle(title);
-      if (!title) title = '일정';
+      if (!title || title.length < 2) {
+        out.reply = '어떤 일정인지 함께 알려 주세요.\n예) “내일 오후 3시 학부모 상담 일정 추가”';
+        out.card = { type: 'agenda' };
+        out.chips = ['오늘 일정 보여줘'];
+        return out;
+      }
       var dup = S.conflictsOn(dt.date, dt.time);
       var ev = S.addEvent({ date: dt.date, time: dt.time, title: title });
       out.reply = '일정을 등록했습니다.\n· ' + dayLabel(ev.date) + (ev.time ? ' ' + ev.time : '') + ' · ' + ev.title +
         (dup.length ? '\n※ 같은 시간에 이미 “' + dup[0].title + '” 일정이 있습니다.' : '');
-      out.action = { goto: 'home' };
+      out.card = { type: 'agenda' };
       out.chips = ['오늘 일정 보여줘'];
       return out;
     }

@@ -431,7 +431,7 @@ textarea:focus{border-color:var(--green-300);box-shadow:0 0 0 3px rgba(28,184,12
 
 /* toast */
 .toast{
-  position:fixed;left:50%;bottom:calc(var(--nav-h) + 14px);top:auto;transform:translate(-50%,12px);
+  position:fixed;left:50%;bottom:calc(var(--nav-h) + 92px);top:auto;transform:translate(-50%,12px);
   background:#0E1A14;color:#fff;font-size:13px;font-weight:600;padding:10px 16px;border-radius:12px;
   opacity:0;pointer-events:none;transition:.25s;z-index:120;max-width:88vw;text-align:center;
   box-shadow:0 10px 30px -8px rgba(0,0,0,.5);

@@ -56,7 +56,8 @@
     tasks: [],        // 업무
     instructions: [], // {id,project,text,createdAt,updatedAt}
     memories: [],     // {id,text,createdAt,source}
-    chat: [],         // {id,role,text,at}
+    chat: [],         // 지금 열려 있는 대화 {id,role,text,at,card,chips}
+    threads: [],      // 지난 대화 보관함 {id,title,at,count,messages[]}
     profile: null     // 내 AI 성향 진단 결과
   };
 
@@ -73,7 +74,7 @@
       state = Object.assign(state, parsed);
       state.settings = Object.assign(clone(DEFAULT_STATE.settings), parsed.settings || {});
       state.settings.shorts = Object.assign(clone(DEFAULT_STATE.settings.shorts), (parsed.settings && parsed.settings.shorts) || {});
-      ['events', 'tasks', 'instructions', 'memories', 'chat'].forEach(function (k) {
+      ['events', 'tasks', 'instructions', 'memories', 'chat', 'threads'].forEach(function (k) {
         if (!Array.isArray(state[k])) state[k] = [];
       });
       if (state.profile && typeof state.profile !== 'object') state.profile = null;
@@ -439,6 +440,54 @@
   }
   function clearChat() { state.chat = []; commit(); }
 
+  /* 지금 대화를 '대화 기록'에 보관합니다. (저장은 호출한 쪽에서) */
+  function archiveCurrent() {
+    var msgs = state.chat.slice();
+    if (!msgs.length) return null;
+    var firstUser = msgs.filter(function (m) { return m.role === 'user'; })[0];
+    var seed = firstUser ? firstUser.text : msgs[0].text;
+    var title = String(seed || '새 대화').replace(/\s+/g, ' ').trim().slice(0, 44) || '새 대화';
+    var th = {
+      id: uid('th'),
+      title: title,
+      at: msgs[msgs.length - 1].at || nowISO(),
+      count: msgs.length,
+      messages: msgs
+    };
+    state.threads.unshift(th);
+    if (state.threads.length > 30) state.threads = state.threads.slice(0, 30);
+    return th;
+  }
+
+  /* 새 대화: 지금 대화를 보관하고 빈 대화로 시작 */
+  function newChat() {
+    var th = archiveCurrent();
+    state.chat = [];
+    commit();
+    return th;
+  }
+
+  /* 대화 기록에서 다시 열기: 지금 대화는 보관하고, 고른 대화를 꺼냅니다 */
+  function openThread(id) {
+    archiveCurrent();
+    var idx = -1;
+    for (var i = 0; i < state.threads.length; i++) {
+      if (state.threads[i].id === id) { idx = i; break; }
+    }
+    if (idx < 0) { commit(); return null; }
+    var th = state.threads.splice(idx, 1)[0];
+    state.chat = (th.messages || []).slice();
+    commit();
+    return th;
+  }
+
+  function deleteThread(id) {
+    var n = state.threads.length;
+    state.threads = state.threads.filter(function (t) { return t.id !== id; });
+    if (n !== state.threads.length) { commit(); return true; }
+    return false;
+  }
+
   /* ---------------- 설정·데이터 ---------------- */
   function setSetting(key, value) {
     state.settings[key] = value;
@@ -539,6 +588,9 @@
     inferModule: inferModule,
     addChat: addChat,
     clearChat: clearChat,
+    newChat: newChat,
+    openThread: openThread,
+    deleteThread: deleteThread,
     setSetting: setSetting,
     setProfile: setProfile,
     exportData: exportData,
