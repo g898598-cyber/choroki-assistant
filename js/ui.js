@@ -728,11 +728,13 @@
     function saveEventForm() {
       var title = $('#evTitle').value.trim();
       if (!title) { toast('일정 내용을 입력해 주세요.', 'err'); $('#evTitle').focus(); return; }
-      S.addEvent({ date: S.todayStr(), time: $('#evTime').value, title: title });
+      var time = $('#evTime').value;
+      var dup = S.conflictsOn(S.todayStr(), time);
+      S.addEvent({ date: S.todayStr(), time: time, title: title });
       $('#evTitle').value = '';
       $('#evTime').value = '';
       $('#eventAdd').hidden = true;
-      toast('일정을 추가했습니다.', 'ok');
+      toast(dup.length ? '추가했습니다. 같은 시간에 이미 “' + dup[0].title + '” 일정이 있습니다.' : '일정을 추가했습니다.', 'ok');
     }
 
     /* 업무 필터 */

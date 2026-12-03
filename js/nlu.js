@@ -302,8 +302,10 @@
         .replace(/(추가|등록|잡아|잡자|넣어|만들어|넣|해줘|해|해주세요|해놔)/g, ' ');
       title = cleanTitle(title);
       if (!title) title = '일정';
+      var dup = S.conflictsOn(dt.date, dt.time);
       var ev = S.addEvent({ date: dt.date, time: dt.time, title: title });
-      out.reply = '일정을 등록했습니다.\n· ' + dayLabel(ev.date) + (ev.time ? ' ' + ev.time : '') + ' · ' + ev.title;
+      out.reply = '일정을 등록했습니다.\n· ' + dayLabel(ev.date) + (ev.time ? ' ' + ev.time : '') + ' · ' + ev.title +
+        (dup.length ? '\n※ 같은 시간에 이미 “' + dup[0].title + '” 일정이 있습니다.' : '');
       out.action = { goto: 'home' };
       out.chips = ['오늘 일정 보여줘'];
       return out;

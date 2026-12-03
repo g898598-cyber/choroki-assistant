@@ -120,6 +120,10 @@
   function eventsOn(date) {
     return state.events.filter(function (e) { return e.date === date; });
   }
+  function conflictsOn(date, time) {
+    if (!time) return [];
+    return state.events.filter(function (e) { return e.date === date && e.time === time; });
+  }
   function eventsUpcoming() {
     var t = todayStr();
     return state.events.filter(function (e) { return e.date >= t; });
@@ -476,6 +480,7 @@
     toggleEvent: toggleEvent,
     deleteEvent: deleteEvent,
     eventsOn: eventsOn,
+    conflictsOn: conflictsOn,
     eventsUpcoming: eventsUpcoming,
     addMemory: addMemory,
     deleteMemory: deleteMemory,
