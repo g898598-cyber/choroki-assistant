@@ -509,6 +509,7 @@ textarea:focus{border-color:var(--green-300);box-shadow:0 0 0 3px rgba(28,184,12
   .sheet-backdrop{align-items:center;justify-content:center}
   .sheet{border-radius:22px;max-height:86vh}
   .toast{top:80px}
+  .pipeline{flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;row-gap:6px}
   .task-list{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .task-card{height:100%}
 }
