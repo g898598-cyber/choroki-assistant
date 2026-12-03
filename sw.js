@@ -1,7 +1,7 @@
 /* 초록이 CHOROKI — Service Worker
    네트워크 우선, 오프라인이면 마지막으로 받은 화면을 보여 줍니다.
    새 버전은 캐시 이름을 올리면 자동 교체됩니다. */
-const CACHE = 'choroki-v1.0.0';
+const CACHE = 'choroki-v2.0.0';
 const ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,10 @@ const ASSETS = [
   './js/store.js',
   './js/speech.js',
   './js/nlu.js',
-  './js/gemini.js',
+  './js/ai.js',
+  './js/google.js',
+  './js/shorts.js',
+  './js/profile.js',
   './js/character.js',
   './js/ui.js',
   './manifest.json',

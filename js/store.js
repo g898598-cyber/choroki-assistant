@@ -35,20 +35,29 @@
   }
 
   var DEFAULT_STATE = {
-    version: 1,
+    version: 2,
     createdAt: null,
     settings: {
+      aiProvider: 'gemini',
       geminiKey: '',
       geminiModel: 'gemini-2.5-flash',
+      openaiKey: '',
+      openaiModel: 'gpt-4o-mini',
+      claudeKey: '',
+      claudeModel: 'claude-sonnet-4-5',
+      googleClientId: '',
       tts: false,
       autoRun: false,
-      sttLang: 'ko-KR'
+      sttLang: 'ko-KR',
+      shorts: { perSlide: 2.8, quality: '1080', motion: 'zoom', volume: 0.8, hook: '', subtitle: '', brand: true },
+      shortsLast: null
     },
     events: [],       // {id,date,time,title,done,createdAt}
     tasks: [],        // 업무
     instructions: [], // {id,project,text,createdAt,updatedAt}
     memories: [],     // {id,text,createdAt,source}
-    chat: []          // {id,role,text,at}
+    chat: [],         // {id,role,text,at}
+    profile: null     // 내 AI 성향 진단 결과
   };
 
   var state;
@@ -63,9 +72,11 @@
       state = clone(DEFAULT_STATE);
       state = Object.assign(state, parsed);
       state.settings = Object.assign(clone(DEFAULT_STATE.settings), parsed.settings || {});
+      state.settings.shorts = Object.assign(clone(DEFAULT_STATE.settings.shorts), (parsed.settings && parsed.settings.shorts) || {});
       ['events', 'tasks', 'instructions', 'memories', 'chat'].forEach(function (k) {
         if (!Array.isArray(state[k])) state[k] = [];
       });
+      if (state.profile && typeof state.profile !== 'object') state.profile = null;
     } catch (e) {
       state = clone(DEFAULT_STATE);
       state.createdAt = nowISO();
@@ -112,6 +123,13 @@
     if (!ev) return;
     ev.done = !ev.done;
     commit();
+  }
+  function updateEvent(id, patch) {
+    var ev = state.events.filter(function (x) { return x.id === id; })[0];
+    if (!ev) return null;
+    Object.keys(patch || {}).forEach(function (k) { ev[k] = patch[k]; });
+    commit();
+    return ev;
   }
   function deleteEvent(id) {
     state.events = state.events.filter(function (x) { return x.id !== id; });
@@ -427,9 +445,17 @@
     commit();
   }
 
+  function setProfile(profile) {
+    state.profile = profile || null;
+    commit();
+    return state.profile;
+  }
+
   function exportData() {
     var out = clone(state);
     delete out.settings.geminiKey;
+    delete out.settings.openaiKey;
+    delete out.settings.claudeKey;
     out.exportedAt = nowISO();
     out.app = '초록이 CHOROKI';
     return JSON.stringify(out, null, 2);
@@ -442,9 +468,14 @@
       throw new Error('초록이 내보내기 파일이 아닙니다.');
     }
     var keepKey = state.settings.geminiKey;
+    var keepOpen = state.settings.openaiKey;
+    var keepClaude = state.settings.claudeKey;
     state = Object.assign(clone(DEFAULT_STATE), parsed);
     state.settings = Object.assign(clone(DEFAULT_STATE.settings), parsed.settings || {});
+    state.settings.shorts = Object.assign(clone(DEFAULT_STATE.settings.shorts), (parsed.settings && parsed.settings.shorts) || {});
     state.settings.geminiKey = keepKey;
+    state.settings.openaiKey = keepOpen;
+    state.settings.claudeKey = keepClaude;
     ['events', 'tasks', 'instructions', 'memories', 'chat'].forEach(function (k) {
       if (!Array.isArray(state[k])) state[k] = [];
     });
@@ -478,6 +509,7 @@
     uid: uid,
     addEvent: addEvent,
     toggleEvent: toggleEvent,
+    updateEvent: updateEvent,
     deleteEvent: deleteEvent,
     eventsOn: eventsOn,
     conflictsOn: conflictsOn,
@@ -508,6 +540,7 @@
     addChat: addChat,
     clearChat: clearChat,
     setSetting: setSetting,
+    setProfile: setProfile,
     exportData: exportData,
     importData: importData,
     resetAll: resetAll,

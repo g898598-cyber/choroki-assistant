@@ -1,0 +1,62 @@
+# ============================================================
+# 초록이에이전트 CHOROKI AGENT — 정해진 시간 자동 실행 템플릿
+# GitHub Actions 무료 한도: 공개 저장소는 무료, 비공개 저장소는 월 2,000분
+#
+# 쓰는 방법
+#  1) 이 파일을 저장소의 .github/workflows/choroki-schedule.yml 로,
+#     docs/github-actions-digest.mjs 를 .github/choroki-digest.mjs 로 복사합니다.
+#  2) 아래 cron 의 시간을 원하는 시각으로 바꿉니다. (UTC 기준, 한국 시간 -9시간)
+#     · 매일 한국 오전 7시   → '0 22 * * *'   (전날 22:00 UTC)
+#     · 매일 한국 오후 9시   → '0 12 * * *'
+#     · 평일 한국 오전 8시   → '0 23 * * 0-4'
+#  3) GitHub → Settings → Secrets and variables → Actions 에서 아래 시크릿을 추가합니다.
+#     · CHOROKI_MAIL_USER         보내는 Gmail 주소 (예: g898598@gmail.com)
+#     · CHOROKI_MAIL_APP_PASSWORD Gmail 앱 비밀번호 16자리 (2단계 인증 필요)
+#     · CHOROKI_MAIL_TO           받는 주소 (여러 개는 쉼표로 구분)
+#  4) Actions 탭 → Choroki daily schedule → Run workflow 로 한 번 시험 실행합니다.
+#
+# 이 템플릿은 실제로 메일을 보냅니다. 앱이 닫혀 있어도 정해진 시각에 돌아가므로,
+# “아침 브리핑”, “마감 알림”, “정산일 알림” 같은 반복 업무에 그대로 쓸 수 있습니다.
+# ============================================================
+name: Choroki daily schedule
+
+on:
+  schedule:
+    - cron: '0 22 * * *'   # 매일 07:00 KST
+  workflow_dispatch: {}     # 수동 실행 버튼
+
+jobs:
+  morning-digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 저장소 가져오기
+        uses: actions/checkout@v4
+
+      - name: Node 준비
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 시크릿 확인
+        env:
+          USER: ${{ secrets.CHOROKI_MAIL_USER }}
+          PASS: ${{ secrets.CHOROKI_MAIL_APP_PASSWORD }}
+          TO: ${{ secrets.CHOROKI_MAIL_TO }}
+        run: |
+          if [ -z "$USER" ] || [ -z "$PASS" ] || [ -z "$TO" ]; then
+            echo "::error::CHOROKI_MAIL_USER / CHOROKI_MAIL_APP_PASSWORD / CHOROKI_MAIL_TO 시크릿을 먼저 넣어 주세요."
+            exit 1
+          fi
+
+      - name: 오늘의 알림 메일 보내기
+        env:
+          CHOROKI_MAIL_USER: ${{ secrets.CHOROKI_MAIL_USER }}
+          CHOROKI_MAIL_APP_PASSWORD: ${{ secrets.CHOROKI_MAIL_APP_PASSWORD }}
+          CHOROKI_MAIL_TO: ${{ secrets.CHOROKI_MAIL_TO }}
+        run: |
+          npm install --no-save nodemailer@6
+          node .github/choroki-digest.mjs
+
+      # 결과는 Actions 실행 로그에 남습니다. 실패하면 GitHub이 메일로 알려 줍니다.

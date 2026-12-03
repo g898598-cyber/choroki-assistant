@@ -9,7 +9,10 @@
   var D = window.ChorokiData;
   var SP = window.ChorokiSpeech;
   var NLU = window.ChorokiNLU;
-  var G = window.ChorokiGemini;
+  var AI = window.ChorokiAI;
+  var GO = window.ChorokiGoogle;
+  var SH = window.ChorokiShorts;
+  var PF = window.ChorokiProfile;
   var CH = window.ChorokiCharacter;
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -23,6 +26,9 @@
   var editingInstr = null;
   var busy = false;
   var toastTimer = null;
+  var googleTab = 'gmail';
+  var gmailCache = [];
+  var blogCache = [];
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -48,6 +54,8 @@
     if (el) el.scrollTop = 0;
     if (name === 'chat') { renderChat(true); setTimeout(function () { $('#chatInput').focus(); }, 60); }
     if (name === 'settings') renderSettings();
+    if (name === 'connect') renderGoogle();
+    if (name === 'profile' && PF) PF.render();
   }
 
   /* ---------------- 홈 ---------------- */
@@ -149,7 +157,8 @@
   function bubble(m) {
     var mode = '';
     if (m.role === 'assistant') {
-      mode = '<span class="msg-mode">' + (m.mode === 'gemini' ? 'Gemini' : m.mode === 'local' ? '로컬 규칙' : '초록이') + '</span>';
+      var label = m.mode === 'local' ? '로컬 규칙' : (AI.PROVIDERS[m.mode] ? AI.PROVIDERS[m.mode].name : '초록이');
+      mode = '<span class="msg-mode">' + label + '</span>';
     }
     var chips = '';
     if (m.role === 'assistant' && m.chips && m.chips.length) {
@@ -174,9 +183,9 @@
         '<div class="chat-welcome">' +
           '<div class="cw-art" id="chatCharacter"></div>' +
           '<h3>무엇이든 말씀해 주세요</h3>' +
-          '<p>' + (G.hasKey()
-            ? 'Gemini가 연결되어 자유롭게 대화하고 요청을 업무로 나눌 수 있습니다.'
-            : '지금은 AI 키 없이 <b>로컬 규칙</b>으로 일정·업무·기억을 처리합니다.<br>자유로운 대화는 설정에서 Gemini 무료 키를 넣으면 켜집니다.') + '</p>' +
+          '<p>' + (AI.hasKey()
+            ? AI.label() + '가 연결되어 자유롭게 대화하고 요청을 업무로 나눌 수 있습니다.'
+            : '지금은 AI 키 없이 <b>로컬 규칙</b>으로 일정·업무·기억을 처리합니다.<br>자유로운 대화는 설정에서 Gemini·ChatGPT·Claude 중 하나의 키를 넣으면 켜집니다.') + '</p>' +
           '<div class="cw-chips">' +
             ['오늘 일정 보여줘', '업무 등록: 유튜브 쇼츠 대본 작성', '기억해: 나는 아침형', '도움말'].map(function (c) {
               return '<button class="chip" data-act="chip" data-text="' + esc(c) + '">' + esc(c) + '</button>';
@@ -191,8 +200,8 @@
     }
     el.innerHTML = html;
     if ($('#chatCharacter')) CH.mount($('#chatCharacter'), { halo: true });
-    $('#chatMode').textContent = G.hasKey()
-      ? 'Gemini · ' + G.getModel() + ' · 무료 등급'
+    $('#chatMode').textContent = AI.hasKey()
+      ? AI.label()
       : '로컬 규칙 엔진 · 무료';
     if (scroll !== false) el.scrollTop = el.scrollHeight;
   }
@@ -460,16 +469,292 @@
     $('#reviewTable tbody').innerHTML = reviewBody;
   }
 
+  /* ---------------- Google 연결 ---------------- */
+  function renderGoogle() {
+    var card = $('#googleCard');
+    if (!card) return;
+    var st = GO.status();
+    var badge = $('#googleBadge');
+    if (st.connected) {
+      badge.textContent = '연결됨';
+      badge.className = 'badge badge-live';
+    } else if (st.expired) {
+      badge.textContent = '만료됨';
+      badge.className = 'badge badge-warn';
+    } else {
+      badge.textContent = '미연결';
+      badge.className = 'badge';
+    }
+    var idInput = $('#googleClientId');
+    if (idInput && document.activeElement !== idInput) idInput.value = GO.clientId();
+    var steps = $('#googleSteps');
+    if (steps && !steps.childNodes.length) {
+      steps.innerHTML = GO.setupSteps().map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+    }
+    $('#googleConnect').textContent = st.connected ? '다시 연결' : 'Google로 연결';
+    $('#googleDisconnect').hidden = !st.connected;
+    var status = $('#googleStatus');
+    if (st.connected) {
+      status.textContent = '연결됨' + (st.email ? ' · ' + st.email : '') + ' · 남은 시간 약 ' + st.remainingMin + '분 · 권한: ' +
+        (st.scope ? st.scope.split(' ').map(function (s) { return s.split('/').pop(); }).join(', ') : '요청한 범위');
+      status.className = 'fineprint ok';
+    } else if (st.expired) {
+      status.textContent = '액세스 토큰이 만료되었습니다. ‘다시 연결’을 눌러 주세요. (약 1시간마다 갱신 필요)';
+      status.className = 'fineprint warn';
+    } else if (GO.clientId()) {
+      status.textContent = '클라이언트 ID가 저장되어 있습니다. ‘Google로 연결’을 누르면 실제 Google 로그인 창이 열립니다.';
+      status.className = 'fineprint';
+    } else {
+      status.textContent = '클라이언트 ID를 먼저 저장해 주세요. 연결 전에는 Google에 어떤 요청도 보내지 않습니다.';
+      status.className = 'fineprint';
+    }
+    $$('#googleTabs .seg-btn').forEach(function (b) { b.classList.toggle('is-active', b.dataset.gtab === googleTab); });
+    renderGooglePanel();
+  }
+
+  function renderGooglePanel() {
+    var host = $('#googlePanel');
+    if (!host) return;
+    if (googleTab === 'gmail') host.innerHTML = gmailPanelHTML();
+    else if (googleTab === 'calendar') host.innerHTML = calendarPanelHTML();
+    else if (googleTab === 'youtube') host.innerHTML = youtubePanelHTML();
+    else host.innerHTML = bloggerPanelHTML();
+  }
+
+  function needGoogle() {
+    if (GO.status().connected) return true;
+    toast('먼저 Google 연결을 해 주세요. 연결 없이는 요청을 보내지 않습니다.', 'err');
+    return false;
+  }
+
+  function gmailPanelHTML() {
+    return '' +
+      '<div class="field-row">' +
+        '<input id="gmailQuery" type="text" placeholder="검색어 (선택) 예: 네이버, 유튜브" aria-label="메일 검색어">' +
+        '<button class="btn btn-primary btn-sm" data-gact="gmail-load" type="button">최근 메일 가져오기</button>' +
+        '<button class="btn btn-ghost btn-sm" data-gact="gmail-summary" type="button">AI로 요약</button>' +
+      '</div>' +
+      '<p class="fineprint">Gmail을 읽기 전용으로 가져옵니다. 네이버 메일은 네이버에서 Gmail로 전달 설정을 켜 두면 함께 보입니다.</p>' +
+      '<div id="gmailList" class="gmail-list">' + (gmailCache.length ? gmailRows(gmailCache) : '<p class="muted">‘최근 메일 가져오기’를 누르면 실제 메일함에서 가져옵니다.</p>') + '</div>' +
+      '<div id="gmailSummary" class="summary-box" hidden></div>';
+  }
+
+  function gmailRows(rows) {
+    if (!rows.length) return '<p class="muted">조건에 맞는 메일이 없습니다.</p>';
+    return rows.map(function (m) {
+      return '<div class="mail-item' + (m.unread ? ' unread' : '') + '">' +
+        '<div class="mail-top"><b>' + esc(m.subject) + '</b>' + (m.unread ? '<span class="dot-unread">읽지 않음</span>' : '') + '</div>' +
+        '<div class="mail-from">' + esc(m.from) + '</div>' +
+        '<div class="mail-snippet">' + esc(m.snippet) + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function calendarPanelHTML() {
+    var today = S.eventsOn(S.todayStr());
+    return '' +
+      '<div class="field-row">' +
+        '<button class="btn btn-primary btn-sm" data-gact="cal-today" type="button">오늘 일정</button>' +
+        '<button class="btn btn-ghost btn-sm" data-gact="cal-week" type="button">이번 주 일정</button>' +
+        '<button class="btn btn-ghost btn-sm" data-gact="cal-sync" type="button">앱의 오늘 일정을 캘린더에 등록</button>' +
+      '</div>' +
+      '<div id="calList" class="cal-list"><p class="muted">버튼을 누르면 연결된 Google 캘린더의 실제 일정을 읽습니다.</p></div>' +
+      '<div class="section-label">앱의 오늘 일정 (' + today.length + ')</div>' +
+      (today.length
+        ? '<div class="app-event-list">' + today.map(function (e) {
+            return '<div class="app-event"><span>' + (e.time ? esc(e.time) : '시간 미정') + '</span><b>' + esc(e.title) + '</b>' +
+              (e.gcalId ? '<em class="ok">캘린더 등록됨</em>' : '<button class="small-btn" data-gact="cal-add" data-id="' + e.id + '" type="button">캘린더에 등록</button>') + '</div>';
+          }).join('') + '</div>'
+        : '<p class="muted">오늘 앱 일정이 없습니다. 홈에서 추가하거나 아래에서 바로 등록하세요.</p>') +
+      '<form id="calForm" class="cal-form" onsubmit="return false">' +
+        '<div class="field-row"><input id="calTitle" type="text" placeholder="새 일정 제목" aria-label="새 일정 제목">' +
+        '<input id="calDate" type="date" aria-label="날짜">' +
+        '<input id="calTime" type="time" aria-label="시간">' +
+        '<select id="calDur" class="select" aria-label="길이"><option value="30">30분</option><option value="60" selected>1시간</option><option value="120">2시간</option></select></div>' +
+        '<div class="btn-row" style="margin-top:8px"><button class="btn btn-primary btn-sm" data-gact="cal-create" type="button">Google 캘린더에 등록</button></div>' +
+      '</form>' +
+      '<p class="fineprint" id="calStatus">등록 시 실제 캘린더에 추가됩니다. 앱 내부 일정과는 따로 저장됩니다.</p>';
+  }
+
+  function youtubePanelHTML() {
+    var last = S.state.settings.shortsLast;
+    return '' +
+      '<p class="desc">쇼츠 스튜디오에서 만든 영상을 제목·설명·공개 상태와 함께 실제 YouTube에 업로드합니다. 업로드 버튼은 영상을 만든 뒤 결과 카드에서 누를 수 있습니다.</p>' +
+      (last
+        ? '<div class="last-render"><b>최근 렌더링</b><span>' + esc(last.filename) + ' · ' + esc(last.type) + ' · ' + (last.size / 1024 / 1024).toFixed(2) + 'MB · ' + Math.round(last.duration) + '초</span></div>'
+        : '<p class="muted">아직 렌더링한 영상이 없습니다.</p>') +
+      '<div class="btn-row"><button class="btn btn-primary" data-goto="shorts" type="button">쇼츠 스튜디오 열기</button></div>' +
+      '<p class="fineprint">필요 권한: youtube.upload · 무료 쿼터 범위. Google 심사 전 프로젝트에서는 업로드 영상이 비공개로 고정될 수 있습니다.</p>';
+  }
+
+  function bloggerPanelHTML() {
+    return '' +
+      '<div class="field-row">' +
+        '<select id="blogSelect" class="select" aria-label="블로그 선택">' +
+          '<option value="">블로그 목록을 불러오세요</option>' +
+          blogCache.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>'; }).join('') +
+        '</select>' +
+        '<button class="btn btn-ghost btn-sm" data-gact="blog-load" type="button">내 블로그 불러오기</button>' +
+      '</div>' +
+      '<input id="blogTitle" type="text" placeholder="글 제목" aria-label="글 제목">' +
+      '<textarea id="blogContent" rows="6" placeholder="본문을 적으면 문단으로 나뉘어 발행됩니다." aria-label="글 본문"></textarea>' +
+      '<div class="btn-row" style="margin-top:8px"><button class="btn btn-primary btn-sm" data-gact="blog-publish" type="button">블로그에 발행</button></div>' +
+      '<p class="fineprint" id="blogStatus">발행은 실제로 공개됩니다. 제목·본문을 확인한 뒤 누르세요.</p>';
+  }
+
+  function loadGmail() {
+    if (!needGoogle()) {
+      var box = $('#gmailList');
+      if (box) box.innerHTML = '<div class="err-box">Google 연결이 필요합니다. 위에서 클라이언트 ID를 저장하고 ‘Google로 연결’을 눌러 주세요. 연결 전에는 Gmail에 어떤 요청도 보내지 않습니다.</div>';
+      return;
+    }
+    var q = ($('#gmailQuery') && $('#gmailQuery').value.trim()) || '';
+    var btn = $('[data-gact="gmail-load"]');
+    if (btn) { btn.disabled = true; btn.textContent = '가져오는 중…'; }
+    GO.gmailList({ max: 8, query: q }).then(function (rows) {
+      gmailCache = rows;
+      var list = $('#gmailList');
+      if (list) list.innerHTML = gmailRows(rows);
+      toast(rows.length + '통의 메일을 가져왔습니다.', 'ok');
+    }).catch(function (err) {
+      var list = $('#gmailList');
+      if (list) list.innerHTML = '<div class="err-box">' + esc(err.message) + '</div>';
+      toast(err.message, 'err');
+    }).then(function () {
+      if (btn) { btn.disabled = false; btn.textContent = '최근 메일 가져오기'; }
+    });
+  }
+
+  function summarizeMail() {
+    if (!gmailCache.length) { toast('먼저 메일을 가져와 주세요.', 'err'); return; }
+    if (!AI.hasKey()) { toast('AI 키가 필요합니다. 설정에서 Gemini·ChatGPT·Claude 중 하나를 연결해 주세요.', 'err'); return; }
+    var box = $('#gmailSummary');
+    box.hidden = false;
+    box.textContent = 'AI가 메일을 정리하는 중입니다…';
+    var text = '다음은 내 Gmail 최근 메일이다. 중요한 순서로 3줄 이내로 요약하고, 답장이 필요한 메일을 한 줄로 알려 줘.\n' +
+      gmailCache.map(function (m, i) { return (i + 1) + ') ' + m.subject + ' / ' + m.from + ' / ' + m.snippet; }).join('\n');
+    AI.ask({ text: text }).then(function (res) {
+      box.textContent = res.reply || '요약 결과가 비어 있습니다.';
+    }).catch(function (err) {
+      box.textContent = '요약 실패 — ' + err.message;
+    });
+  }
+
+  function renderCalList(items) {
+    var list = $('#calList');
+    if (!list) return;
+    if (!items.length) { list.innerHTML = '<p class="muted">해당 기간에 Google 캘린더 일정이 없습니다.</p>'; return; }
+    list.innerHTML = items.map(function (e) {
+      var when = e.allDay ? e.start : new Date(e.start);
+      var label = e.allDay ? e.start : (isNaN(when.getTime()) ? e.start :
+        (when.getMonth() + 1) + '월 ' + when.getDate() + '일 ' + (when.getHours() < 10 ? '0' : '') + when.getHours() + ':' + (when.getMinutes() < 10 ? '0' : '') + when.getMinutes());
+      return '<div class="cal-item"><span class="cal-when">' + esc(label) + '</span><b>' + esc(e.title) + '</b>' +
+        (e.location ? '<span class="cal-loc">' + esc(e.location) + '</span>' : '') + '</div>';
+    }).join('');
+  }
+
+  function loadCalendar(days) {
+    if (!needGoogle()) {
+      var empty = $('#calList');
+      if (empty) empty.innerHTML = '<div class="err-box">Google 연결이 필요합니다. ‘Google로 연결’ 후 다시 눌러 주세요. 연결 전에는 캘린더에 요청을 보내지 않습니다.</div>';
+      return;
+    }
+    var list = $('#calList');
+    if (list) list.innerHTML = '<p class="muted">Google 캘린더에서 불러오는 중…</p>';
+    GO.calendarUpcoming({ days: days, max: 20 }).then(function (items) {
+      renderCalList(items);
+      toast(items.length + '건의 일정을 불러왔습니다.', 'ok');
+    }).catch(function (err) {
+      if (list) list.innerHTML = '<div class="err-box">' + esc(err.message) + '</div>';
+      toast(err.message, 'err');
+    });
+  }
+
+  function addAppEventToGoogle(id) {
+    if (!needGoogle()) return;
+    var ev = S.state.events.filter(function (x) { return x.id === id; })[0];
+    if (!ev) return;
+    GO.calendarAddEvent({ title: ev.title, date: ev.date, time: ev.time, durationMin: 60, description: '초록이에이전트에서 등록' })
+      .then(function (res) {
+        S.updateEvent(id, { gcalId: res.id });
+        toast('Google 캘린더에 등록했습니다.', 'ok');
+        renderGooglePanel();
+      }).catch(function (err) { toast(err.message, 'err'); });
+  }
+
+  function createCalendarEvent() {
+    if (!needGoogle()) return;
+    var title = $('#calTitle').value.trim();
+    var date = $('#calDate').value || S.todayStr();
+    var time = $('#calTime').value;
+    if (!title) { toast('일정 제목을 입력해 주세요.', 'err'); return; }
+    var status = $('#calStatus');
+    if (status) status.textContent = 'Google 캘린더에 등록하는 중…';
+    GO.calendarAddEvent({ title: title, date: date, time: time, durationMin: Number($('#calDur').value) || 60 })
+      .then(function (res) {
+        if (status) { status.textContent = '등록 완료 — ' + (res.htmlLink || 'Google 캘린더'); status.className = 'fineprint ok'; }
+        toast('Google 캘린더에 등록했습니다.', 'ok');
+        loadCalendar(1);
+      }).catch(function (err) {
+        if (status) { status.textContent = '등록 실패 — ' + err.message; status.className = 'fineprint err'; }
+        toast(err.message, 'err');
+      });
+  }
+
+  function loadBlogs() {
+    if (!needGoogle()) {
+      var st0 = $('#blogStatus');
+      if (st0) { st0.textContent = 'Google 연결이 필요합니다. 연결 전에는 블로그 목록을 요청하지 않습니다.'; st0.className = 'fineprint err'; }
+      return;
+    }
+    var btn = $('[data-gact="blog-load"]');
+    if (btn) { btn.disabled = true; btn.textContent = '불러오는 중…'; }
+    GO.bloggerBlogs().then(function (blogs) {
+      blogCache = blogs;
+      var sel = $('#blogSelect');
+      if (sel) sel.innerHTML = blogs.length
+        ? blogs.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>'; }).join('')
+        : '<option value="">블로그가 없습니다</option>';
+      var st = $('#blogStatus');
+      if (st) { st.textContent = blogs.length ? blogs.length + '개의 블로그를 찾았습니다.' : '이 계정에 Blogger 블로그가 없습니다. blogger.com에서 먼저 만들어 주세요.'; st.className = 'fineprint'; }
+      toast(blogs.length + '개 블로그를 불러왔습니다.', blogs.length ? 'ok' : undefined);
+    }).catch(function (err) {
+      var st = $('#blogStatus');
+      if (st) { st.textContent = '불러오기 실패 — ' + err.message; st.className = 'fineprint err'; }
+      toast(err.message, 'err');
+    }).then(function () { if (btn) { btn.disabled = false; btn.textContent = '내 블로그 불러오기'; } });
+  }
+
+  function publishBlog() {
+    if (!needGoogle()) return;
+    var sel = $('#blogSelect');
+    var blogId = sel ? sel.value : '';
+    var title = $('#blogTitle').value.trim();
+    var content = $('#blogContent').value.trim();
+    if (!blogId) { toast('발행할 블로그를 먼저 불러와 선택해 주세요.', 'err'); return; }
+    if (!title || !content) { toast('글 제목과 본문을 모두 적어 주세요.', 'err'); return; }
+    if (!window.confirm('‘' + title + '’ 글을 실제 블로그에 발행할까요?\n발행하면 공개되며 되돌리려면 블로그에서 직접 삭제해야 합니다.')) return;
+    var st = $('#blogStatus');
+    if (st) st.textContent = '발행하는 중…';
+    GO.bloggerPublish({ blogId: blogId, title: title, content: content }).then(function (res) {
+      if (st) { st.innerHTML = '발행 완료 · <a href="' + esc(res.url) + '" target="_blank" rel="noopener">글 열기</a>'; st.className = 'fineprint ok'; }
+      toast('블로그에 발행했습니다.', 'ok');
+    }).catch(function (err) {
+      if (st) { st.textContent = '발행 실패 — ' + err.message; st.className = 'fineprint err'; }
+      toast(err.message, 'err');
+    });
+  }
+
   /* ---------------- 설정 ---------------- */
   function renderSettings() {
     var st = S.state;
 
     var topBadge = $('#aiBadge');
     if (topBadge) {
-      if (G.hasKey()) {
+      if (AI.hasKey()) {
         topBadge.textContent = '연결됨';
         topBadge.className = 'badge badge-live';
-        topBadge.title = 'Gemini 연결됨 · ' + G.getModel();
+        topBadge.title = AI.label() + ' 연결됨';
       } else {
         topBadge.textContent = '로컬 모드';
         topBadge.className = 'badge badge-local';
@@ -478,14 +763,16 @@
     }
 
     var badge = $('#keyBadge');
-    if (G.hasKey()) {
-      badge.textContent = '연결됨';
-      badge.className = 'badge badge-live';
-    } else {
-      badge.textContent = '미설정';
-      badge.className = 'badge';
+    if (badge) {
+      if (AI.hasKey()) {
+        badge.textContent = '연결됨';
+        badge.className = 'badge badge-live';
+      } else {
+        badge.textContent = '미설정';
+        badge.className = 'badge';
+      }
     }
-    if (document.activeElement !== $('#geminiModel')) $('#geminiModel').value = st.settings.geminiModel;
+    renderProviderTabs();
     $('#autoRun').checked = !!st.settings.autoRun;
     $('#ttsToggle').checked = !!st.settings.tts;
     $('#sttLang').value = st.settings.sttLang;
@@ -526,11 +813,58 @@
       }).join('');
     }
 
-    $('#keyStatus').textContent = G.hasKey()
-      ? '키가 저장되어 있습니다. 대화 탭에서 Gemini가 실제로 답합니다. 키는 내보내기 파일에 포함되지 않습니다.'
-      : '키를 저장하면 대화 탭에서 실제 AI 응답과 업무 자동 분해를 사용합니다.';
-
     $('#ttsQuick').setAttribute('aria-pressed', st.settings.tts ? 'true' : 'false');
+  }
+
+  /* ---------------- AI 제공자 ---------------- */
+  function renderProviderTabs() {
+    var host = $('#providerTabs');
+    if (!host) return;
+    var cur = AI.provider();
+    host.innerHTML = AI.ORDER.map(function (p) {
+      var d = AI.PROVIDERS[p];
+      var has = AI.hasKey(p);
+      return '<button class="provider-tab' + (p === cur ? ' is-active' : '') + '" data-provider="' + p + '" role="tab" type="button" aria-selected="' + (p === cur) + '">' +
+        '<b>' + d.title + '</b>' +
+        '<small>' + (has ? '키 저장됨' : '키 없음') + '</small>' +
+        (p === cur ? '<i class="pt-dot" aria-hidden="true"></i>' : '') +
+      '</button>';
+    }).join('');
+    renderProviderPanel();
+  }
+
+  function renderProviderPanel() {
+    var host = $('#providerPanel');
+    if (!host) return;
+    var p = AI.provider();
+    var d = AI.PROVIDERS[p];
+    var saved = AI.keyOf(p);
+    host.innerHTML =
+      '<div class="pp-head">' +
+        '<div><b>' + d.title + '</b><span class="pp-cost">' + esc(d.cost) + '</span></div>' +
+        '<span class="badge ' + (saved ? 'badge-live' : '') + '">' + (saved ? '키 저장됨' : '키 없음') + '</span>' +
+      '</div>' +
+      '<p class="desc">' + esc(d.note) + '</p>' +
+      '<div class="field-row">' +
+        '<input id="aiKey" type="password" placeholder="' + esc(d.keyHint) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(d.name) + ' API 키" value="' + esc(saved) + '">' +
+        '<button class="btn btn-ghost btn-sm" data-aiact="toggle" type="button">보기</button>' +
+        '<button class="btn btn-primary btn-sm" data-aiact="save" type="button">저장</button>' +
+        '<button class="btn btn-ghost btn-sm" data-aiact="test" type="button">연결 테스트</button>' +
+        '<button class="btn btn-danger btn-sm" data-aiact="delete" type="button">삭제</button>' +
+      '</div>' +
+      '<div class="field-row">' +
+        '<label class="lbl" for="aiModel">모델</label>' +
+        '<input id="aiModel" list="aiModelList" type="text" value="' + esc(AI.modelOf(p)) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(d.name) + ' 모델">' +
+        '<datalist id="aiModelList">' + d.models.map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist>' +
+        (p === 'gemini' ? '<button class="btn btn-ghost btn-sm" data-aiact="refresh" type="button">모델 목록 새로고침</button>' : '') +
+      '</div>' +
+      '<p class="fineprint" id="aiStatus">' +
+        (saved ? '키가 저장되어 있습니다. 대화 탭에서 ' + esc(d.name) + '가 실제로 답합니다. 키는 내보내기 파일에 포함되지 않습니다.' : '키를 저장하면 대화 탭에서 실제 AI 응답과 업무 자동 분해를 사용합니다.') +
+      '</p>' +
+      '<p class="fineprint">키 발급: <a href="' + d.docs + '" target="_blank" rel="noopener">' + esc(d.docs.replace(/^https:\/\//, '')) + '</a>' +
+        (p === 'openai' ? ' · ChatGPT Plus 구독과 별도로 API 사용료가 부과됩니다.' : '') +
+        (p === 'claude' ? ' · 브라우저 직접 호출용 헤더를 사용합니다. 본인 기기에서만 쓰세요.' : '') +
+      '</p>';
   }
 
   /* ---------------- 메시지 처리 ---------------- */
@@ -545,18 +879,18 @@
     S.addChat('user', text);
     if (view === 'chat') renderChat(true);
 
-    if (G.hasKey()) {
+    if (AI.hasKey()) {
       busy = true;
       if (view === 'chat') renderChat(true);
-      G.ask({ text: text }).then(function (res) {
+      AI.ask({ text: text }).then(function (res) {
         busy = false;
         var added = { tasks: 0, events: 0, memories: 0 };
         res.tasks.forEach(function (t) {
-          S.addTask({ title: t.title, module: t.module, priority: t.priority, steps: t.steps, source: 'Gemini' });
+          S.addTask({ title: t.title, module: t.module, priority: t.priority, steps: t.steps, source: AI.providerDef().name });
           added.tasks++;
         });
         res.events.forEach(function (e) { if (S.addEvent(e)) added.events++; });
-        res.memories.forEach(function (m) { if (S.addMemory(m, 'Gemini')) added.memories++; });
+        res.memories.forEach(function (m) { if (S.addMemory(m, AI.providerDef().name)) added.memories++; });
 
         var extra = [];
         if (added.tasks) extra.push('업무 ' + added.tasks + '건을 업무 탭에 등록했습니다.');
@@ -564,7 +898,7 @@
         if (added.memories) extra.push('기억 ' + added.memories + '건을 저장했습니다.');
 
         var reply = (res.reply || '요청을 처리했습니다.') + (extra.length ? '\n\n' + extra.join('\n') : '');
-        S.addChat('assistant', reply, { mode: 'gemini', chips: extra.length ? ['업무 현황', '오늘 일정 보여줘'] : ['도움말'] });
+        S.addChat('assistant', reply, { mode: res.provider || AI.provider(), chips: extra.length ? ['업무 현황', '오늘 일정 보여줘'] : ['도움말'] });
         if (S.state.settings.tts) SP.speak(res.reply || '처리했습니다.');
         if (view === 'chat') { renderChat(true); }
       }).catch(function (err) {
@@ -574,6 +908,7 @@
         var msg = 'AI 호출에 실패했습니다 — ' + err.message +
           '\n대신 로컬 규칙으로 처리했습니다.\n\n' + res.reply;
         S.addChat('assistant', msg, { mode: 'local', chips: res.chips || [] });
+        if (res.action && res.action.goto) switchView(res.action.goto);
         if (S.state.settings.tts) SP.speak(res.reply);
         if (view === 'chat') renderChat(true);
       });
@@ -585,6 +920,7 @@
     try { res = NLU.handleLocal(text); }
     catch (e) { res = { reply: '명령을 처리하지 못했습니다. 다른 표현으로 다시 말씀해 주세요.', chips: ['도움말'] }; }
     S.addChat('assistant', res.reply, { mode: 'local', chips: res.chips || [] });
+    if (res.action && res.action.goto) switchView(res.action.goto);
     if (S.state.settings.tts) SP.speak(res.reply);
     if (view === 'chat') renderChat(true);
   }
@@ -617,6 +953,90 @@
       },
       onEnd: function () { micEl.classList.remove('is-live'); }
     });
+  }
+
+  /* ---------------- AI · Google 동작 ---------------- */
+  function handleAIAction(kind, btn) {
+    var p = AI.provider();
+    var def = AI.PROVIDERS[p];
+    var input = $('#aiKey');
+    var status = $('#aiStatus');
+    if (kind === 'toggle') {
+      if (!input) return;
+      input.type = input.type === 'password' ? 'text' : 'password';
+      btn.textContent = input.type === 'password' ? '보기' : '가리기';
+      return;
+    }
+    if (kind === 'save') {
+      var v = input ? input.value.trim() : '';
+      if (!v) { toast('API 키를 입력해 주세요.', 'err'); return; }
+      if (!def.keyPattern.test(v)) {
+        toast(def.name + ' API 키 형식이 아닙니다. (' + def.keyHint + ')', 'err');
+        return;
+      }
+      S.setSetting(def.keyField, v);
+      if (input) { input.type = 'password'; }
+      toast(def.name + ' 키를 이 브라우저에만 저장했습니다.', 'ok');
+      renderSettings();
+      renderChat(false);
+      return;
+    }
+    if (kind === 'delete') {
+      if (!AI.hasKey(p)) { toast('저장된 키가 없습니다.'); return; }
+      if (!window.confirm(def.name + ' API 키를 삭제할까요?')) return;
+      S.setSetting(def.keyField, '');
+      toast('키를 삭제했습니다.');
+      renderSettings();
+      renderChat(false);
+      return;
+    }
+    if (kind === 'test') {
+      if (input && input.value.trim() && input.value.trim() !== AI.keyOf(p)) {
+        toast('먼저 키를 저장한 뒤 테스트해 주세요.', 'err');
+        return;
+      }
+      if (!AI.hasKey(p)) { toast('먼저 API 키를 저장해 주세요.', 'err'); return; }
+      btn.disabled = true;
+      var label = btn.textContent;
+      btn.textContent = '확인 중…';
+      if (status) { status.textContent = def.name + '에 연결하는 중입니다…'; status.className = 'fineprint'; }
+      AI.test(p).then(function (r) {
+        if (status) {
+          status.textContent = '연결 성공 — ' + r.providerName + ' · ' + r.model + ' · ' + r.ms + 'ms · 응답: “' + (r.text || '').slice(0, 40) + '”';
+          status.className = 'fineprint ok';
+        }
+        toast(def.name + ' 연결에 성공했습니다.', 'ok');
+      }).catch(function (err) {
+        if (status) { status.textContent = '연결 실패 — ' + err.message; status.className = 'fineprint err'; }
+        toast(err.message, 'err');
+      }).then(function () { btn.disabled = false; btn.textContent = label; });
+      return;
+    }
+    if (kind === 'refresh') {
+      if (!AI.hasKey('gemini')) { toast('먼저 Gemini API 키를 저장해 주세요.', 'err'); return; }
+      btn.disabled = true;
+      var lbl = btn.textContent;
+      btn.textContent = '불러오는 중…';
+      AI.listModels().then(function (models) {
+        if (!models.length) { toast('사용 가능한 모델이 없습니다.'); return; }
+        var list = $('#aiModelList');
+        if (list) list.innerHTML = models.map(function (m) { return '<option value="' + esc(m.name) + '">'; }).join('');
+        toast(models.length + '개 모델을 불러왔습니다. 모델 칸에서 골라 주세요.', 'ok');
+      }).catch(function (err) {
+        toast(err.message, 'err');
+      }).then(function () { btn.disabled = false; btn.textContent = lbl; });
+    }
+  }
+
+  function handleGoogleAction(act, btn) {
+    if (act === 'gmail-load') { loadGmail(); return; }
+    if (act === 'gmail-summary') { summarizeMail(); return; }
+    if (act === 'cal-today') { loadCalendar(1); return; }
+    if (act === 'cal-week') { loadCalendar(7); return; }
+    if (act === 'cal-add') { addAppEventToGoogle(btn.dataset.id); return; }
+    if (act === 'cal-create') { createCalendarEvent(); return; }
+    if (act === 'blog-load') { loadBlogs(); return; }
+    if (act === 'blog-publish') { publishBlog(); return; }
   }
 
   /* ---------------- 이벤트 바인딩 ---------------- */
@@ -758,79 +1178,68 @@
       if (e.key === 'Escape' && !$('#sheetBackdrop').hidden) closeSheet();
     });
 
-    /* 설정 — AI 키 */
-    $('#keyToggle').addEventListener('click', function () {
-      var inp = $('#geminiKey');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
-      this.textContent = inp.type === 'password' ? '보기' : '가리기';
-    });
-    $('#keySave').addEventListener('click', function () {
-      var v = $('#geminiKey').value.trim();
-      if (!v) { toast('API 키를 입력해 주세요.', 'err'); return; }
-      if (!/^AIza[0-9A-Za-z_\-]{20,}$/.test(v)) {
-        toast('Gemini API 키 형식이 아닙니다. (AIza로 시작)', 'err');
+    /* AI 제공자 패널 */
+    document.addEventListener('click', function (e) {
+      var tab = e.target.closest('[data-provider]');
+      if (tab) {
+        S.setSetting('aiProvider', tab.dataset.provider);
+        renderSettings();
+        renderChat(false);
         return;
       }
-      S.setSetting('geminiKey', v);
-      $('#geminiKey').value = v;
-      $('#geminiKey').type = 'password';
-      $('#keyToggle').textContent = '보기';
-      toast('키를 이 브라우저에만 저장했습니다.', 'ok');
-      renderSettings();
-      renderChat(false);
+      var aiBtn = e.target.closest('[data-aiact]');
+      if (aiBtn) { handleAIAction(aiBtn.dataset.aiact, aiBtn); return; }
+      var gTab = e.target.closest('[data-gtab]');
+      if (gTab) { googleTab = gTab.dataset.gtab; renderGoogle(); return; }
+      var gAct = e.target.closest('[data-gact]');
+      if (gAct) { handleGoogleAction(gAct.dataset.gact, gAct); return; }
     });
-    $('#keyDelete').addEventListener('click', function () {
-      if (!G.hasKey()) { toast('저장된 키가 없습니다.'); return; }
-      if (window.confirm('저장된 API 키를 삭제할까요?')) {
-        S.setSetting('geminiKey', '');
-        $('#geminiKey').value = '';
-        toast('키를 삭제했습니다.');
-        renderSettings();
+    document.addEventListener('change', function (e) {
+      if (e.target.id === 'aiModel') {
+        var p = AI.provider();
+        var def = AI.PROVIDERS[p];
+        S.setSetting(def.modelField, e.target.value.trim() || def.defaultModel);
+        toast('모델을 ' + AI.modelOf(p) + '(으)로 바꿨습니다.');
         renderChat(false);
       }
     });
-    $('#keyTest').addEventListener('click', function () {
-      var btn = this;
-      var typed = $('#geminiKey').value.trim();
-      if (typed && typed !== S.state.settings.geminiKey) {
-        toast('먼저 키를 저장한 뒤 테스트해 주세요.', 'err');
+
+    /* Google 연결 */
+    $('#googleClientSave').addEventListener('click', function () {
+      var v = $('#googleClientId').value.trim();
+      if (!v) { toast('클라이언트 ID를 입력해 주세요.', 'err'); return; }
+      if (!/\.apps\.googleusercontent\.com$/.test(v)) {
+        toast('클라이언트 ID 형식이 아닙니다. …apps.googleusercontent.com 으로 끝나야 합니다.', 'err');
         return;
       }
-      if (!G.hasKey()) { toast('먼저 API 키를 저장해 주세요.', 'err'); return; }
-      btn.disabled = true; btn.textContent = '확인 중…';
-      $('#keyStatus').textContent = 'Gemini에 연결하는 중입니다…';
-      G.test().then(function (r) {
-        $('#keyStatus').textContent = '연결 성공 — ' + r.model + ' · ' + r.ms + 'ms · 응답: “' + (r.text || '').slice(0, 40) + '”';
-        toast('AI 연결에 성공했습니다.', 'ok');
+      GO.setClientId(v);
+      toast('클라이언트 ID를 저장했습니다.', 'ok');
+      renderGoogle();
+    });
+    $('#googleConnect').addEventListener('click', function () {
+      if (!GO.clientId()) { toast('먼저 클라이언트 ID를 저장해 주세요.', 'err'); $('#googleClientId').focus(); return; }
+      var btn = this;
+      btn.disabled = true;
+      var old = btn.textContent;
+      btn.textContent = '연결 중…';
+      var status = $('#googleStatus');
+      if (status) { status.textContent = 'Google 로그인 창을 여는 중입니다… (팝업을 허용해 주세요)'; status.className = 'fineprint'; }
+      GO.connect().then(function (st) {
+        btn.disabled = false; btn.textContent = old;
+        toast('Google에 연결되었습니다' + (st.email ? ' · ' + st.email : ''), 'ok');
+        renderGoogle();
       }).catch(function (err) {
-        $('#keyStatus').textContent = '연결 실패 — ' + err.message;
+        btn.disabled = false; btn.textContent = old;
+        if (status) { status.textContent = err.message; status.className = 'fineprint err'; }
         toast(err.message, 'err');
-      }).then(function () {
-        btn.disabled = false; btn.textContent = '연결 테스트';
+        renderGoogle();
       });
     });
-    $('#modelRefresh').addEventListener('click', function () {
-      var btn = this;
-      if (!G.hasKey()) { toast('먼저 API 키를 저장해 주세요.', 'err'); return; }
-      btn.disabled = true; btn.textContent = '불러오는 중…';
-      G.listModels().then(function (models) {
-        if (!models.length) { toast('사용 가능한 모델이 없습니다.'); return; }
-        var cur = S.state.settings.geminiModel;
-        var has = models.some(function (m) { return m.name === cur; });
-        $('#geminiModel').innerHTML = models.map(function (m) {
-          return '<option value="' + esc(m.name) + '">' + esc(m.name) + '</option>';
-        }).join('');
-        if (has) $('#geminiModel').value = cur;
-        else { S.setSetting('geminiModel', models[0].name); $('#geminiModel').value = models[0].name; }
-        toast(models.length + '개 모델을 불러왔습니다.', 'ok');
-      }).catch(function (err) {
-        toast(err.message, 'err');
-      }).then(function () { btn.disabled = false; btn.textContent = '모델 목록 새로고침'; });
-    });
-    $('#geminiModel').addEventListener('change', function () {
-      S.setSetting('geminiModel', this.value);
-      toast('모델을 ' + this.value + '(으)로 변경했습니다.');
-      renderChat(false);
+    $('#googleDisconnect').addEventListener('click', function () {
+      if (!window.confirm('Google 연결을 해제할까요? 액세스 토큰을 지우고 권한을 취소합니다.')) return;
+      GO.disconnect();
+      toast('Google 연결을 해제했습니다.');
+      renderGoogle();
     });
 
     /* 설정 — 지침 */
@@ -934,7 +1343,7 @@
       if (!window.confirm('모든 데이터(일정·업무·기억·지침·대화)를 지웁니다. 되돌릴 수 없습니다. 계속할까요?')) return;
       if (!window.confirm('마지막 확인입니다. JSON으로 내보내 두셨나요? 지금 지우면 복구할 수 없습니다.')) return;
       S.resetAll();
-      $('#geminiKey').value = '';
+      if (GO) GO.disconnect();
       toast('초기화했습니다.');
       switchView('home');
     });
@@ -945,10 +1354,10 @@
     CH.mount($('#heroArt'), { halo: true });
     renderShortcuts();
     bind();
+    if (SH) SH.init();
+    if (PF) PF.init();
 
     var st = S.state;
-    $('#geminiKey').value = st.settings.geminiKey || '';
-    $('#geminiModel').value = st.settings.geminiModel;
     $('#autoRun').checked = !!st.settings.autoRun;
     $('#ttsToggle').checked = !!st.settings.tts;
     $('#ttsQuick').setAttribute('aria-pressed', st.settings.tts ? 'true' : 'false');
@@ -958,16 +1367,33 @@
       renderTasks();
       renderConnect();
       if (view === 'settings') renderSettings();
+      if (view === 'connect') renderGoogle();
       if (view === 'chat') renderChat(true);
+      if (view === 'profile' && PF) PF.render();
       renderSheet(false);
     });
 
     switchView('home');
+    var startView = '';
+    try {
+      var qs = new URLSearchParams(location.search);
+      startView = qs.get('view') || '';
+    } catch (e) { /* 구형 브라우저 */ }
+    if (!startView && location.hash) startView = location.hash.replace('#', '');
+    if (['home', 'chat', 'tasks', 'connect', 'settings', 'shorts', 'profile'].indexOf(startView) !== -1) switchView(startView);
     renderHome();
     renderTasks();
     renderConnect();
+    renderGoogle();
     renderSettings();
     renderChat(false);
+
+    window.ChorokiUI = {
+      toast: toast,
+      switchView: switchView,
+      renderChat: renderChat,
+      renderGoogle: renderGoogle
+    };
 
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(function () { /* 오프라인 캐시는 없어도 동작 */ });

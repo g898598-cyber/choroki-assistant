@@ -42,9 +42,9 @@
     },
     {
       key: 'video', name: '영상', icon: '▶',
-      desc: '쇼츠·릴스 기획, 대본, 자막, 업로드 순서를 관리합니다.',
-      local: '대본 초안·장면 나누기·업로드 체크리스트',
-      needs: '실제 렌더링·업로드는 YouTube Data API(무료 쿼터) 또는 직접 업로드.'
+      desc: '쇼츠·릴스 기획, 대본, 자막, 렌더링·업로드까지 관리합니다.',
+      local: '대본 초안·장면 나누기·쇼츠 실제 렌더링(.mp4/.webm)·YouTube 업로드',
+      needs: '업로드는 Google OAuth 연결 + YouTube Data API 쿼터가 필요합니다.'
     },
     {
       key: 'music', name: '음악', icon: '♪',
@@ -101,21 +101,39 @@
   /* 외부 서비스 연동 */
   var SERVICES = [
     {
-      name: 'Gmail', work: '메일 검색·읽기·초안 작성',
-      status: 'part',
-      cond: 'Google OAuth 동의 + 브라우저에서 직접 API 호출(PKCE). 발송은 제한적이며, 현재 앱에는 미구현. 바로가기로 이동합니다.',
+      name: 'Gmail', work: '최근 메일 조회·요약 (읽기 전용)',
+      status: 'ok',
+      cond: 'Google OAuth 연결(클라이언트 ID + 동의) 후 실제 Gmail API 호출. 메일 발송은 이 앱에서 하지 않습니다.',
       cost: '무료'
     },
     {
-      name: 'Google 캘린더', work: '일정 읽기·쓰기',
+      name: '네이버 메일', work: 'Gmail로 전달된 메일을 함께 조회',
       status: 'part',
-      cond: 'Google OAuth(PKCE) 필요. 현재는 앱 내부 일정으로 동작하며, 캘린더 동기화는 미구현.',
+      cond: '네이버 메일에서 Gmail로 전달(포워딩) 규칙을 켜면 Gmail 목록에 함께 보입니다. 브라우저가 IMAP에 직접 접속하는 것은 불가.',
+      cost: '무료'
+    },
+    {
+      name: 'Google 캘린더', work: '오늘·이번 주 일정 조회, 일정 등록',
+      status: 'ok',
+      cond: 'Google OAuth 연결 후 calendar.events 권한으로 실제 조회·등록. 앱 내부 일정과는 별도로 저장됩니다.',
+      cost: '무료'
+    },
+    {
+      name: 'YouTube', work: '쇼츠 영상 업로드(제목·설명·공개상태)',
+      status: 'part',
+      cond: 'Google OAuth 연결 + youtube.upload 권한. Google 심사 전 프로젝트는 업로드 영상이 비공개로 고정될 수 있음.',
+      cost: '무료(쿼터)'
+    },
+    {
+      name: 'Google 블로거', work: '글 작성·발행',
+      status: 'ok',
+      cond: 'Google OAuth 연결 + blogger 권한, 블로그 1개 이상. 발행은 실제 공개되므로 확인 후 누르세요.',
       cost: '무료'
     },
     {
       name: 'Google 드라이브', work: '파일 목록·업로드',
       status: 'part',
-      cond: 'Google OAuth(PKCE) 필요. 현재는 JSON 내보내기/가져오기로 대체.',
+      cond: 'OAuth를 붙이면 가능하나 이번 범위에는 넣지 않았습니다. JSON 내보내기/가져오기로 대체.',
       cost: '무료'
     },
     {
@@ -123,12 +141,6 @@
       status: 'part',
       cond: 'Personal Access Token을 브라우저에 저장하면 REST API 호출 가능(무료). 현재 미구현.',
       cost: '무료'
-    },
-    {
-      name: '네이버 메일', work: '메일 읽기·보내기',
-      status: 'no',
-      cond: 'IMAP/SMTP만 제공되어 브라우저 단독 호출이 불가합니다. 서버가 필요하며, 현재는 바로가기만 제공.',
-      cost: '서버 필요'
     },
     {
       name: '노션', work: '페이지·데이터베이스 읽기/쓰기',
@@ -143,31 +155,25 @@
       cost: '무료'
     },
     {
-      name: 'YouTube', work: '채널·영상 통계 조회',
-      status: 'part',
-      cond: 'YouTube Data API 키(무료 쿼터) 필요. 현재는 스튜디오 바로가기.',
-      cost: '무료(쿼터)'
-    },
-    {
       name: '음성 인식 (STT)', work: '말로 명령·대화 입력',
       status: 'ok',
       cond: 'Web Speech API. Chrome·Edge·Safari 지원, Firefox 미지원.',
       cost: '무료'
     },
     {
-      name: '음성 합성 (TTS)', work: '답변 읽어주기',
+      name: '음성 합성 (TTS)', work: '답변 읽어주기, 나레이션 미리듣기',
       status: 'ok',
-      cond: 'speechSynthesis. 기기에 설치된 한국어 음성을 사용합니다.',
+      cond: 'speechSynthesis. 기기에 설치된 한국어 음성을 사용합니다. TTS 소리는 영상 파일에 담기지 않습니다.',
       cost: '무료'
     },
     {
-      name: 'Gemini API', work: 'AI 답변·업무 자동 분해',
+      name: 'AI (Gemini·ChatGPT·Claude)', work: 'AI 답변·업무 자동 분해',
       status: 'ok',
-      cond: 'Google AI Studio 무료 API 키를 설정에 입력(브라우저에만 저장). 무료 등급 한도 내 사용.',
-      cost: '무료(한도)'
+      cond: '제공자별 키를 설정에 입력(브라우저에만 저장). Gemini는 무료 등급, OpenAI·Anthropic은 API 사용료가 따로 부과됩니다.',
+      cost: '무료(한도) / 키별'
     },
     {
-      name: '데이터 저장', work: '지침·기억·업무·일정 보관',
+      name: '데이터 저장', work: '지침·기억·업무·일정·진단 결과 보관',
       status: 'ok',
       cond: '브라우저 localStorage. 기기/브라우저를 바꾸면 자동 이전되지 않아 JSON 내보내기로 옮깁니다.',
       cost: '무료'
@@ -176,6 +182,56 @@
 
   /* 무료 기술 검토표 — 브라우저 단독(GitHub Pages) 기준 */
   var REVIEW = [
+    {
+      feature: '쇼츠 영상 실제 렌더링 (9:16)', state: 'ok',
+      tech: 'Canvas + MediaRecorder (MP4/H.264 우선, WebM 대체)', cost: '0원',
+      cond: '브라우저가 실제로 인코딩합니다. 1080×1920, 렌더링에 재생 시간만큼 걸리고 결과에 파일 크기·길이·프레임 수가 표시됩니다. Safari는 MP4, 일부 브라우저는 WebM으로 저장됩니다.'
+    },
+    {
+      feature: '쇼츠 배경음 합성', state: 'ok',
+      tech: 'Web Audio API + MediaStreamDestination', cost: '0원',
+      cond: 'mp3·wav·m4a를 올리면 영상의 오디오 트랙에 실제로 담깁니다. 브라우저 읽어주기(TTS) 소리는 파일로 만들 수 없어 나레이션은 녹음 파일을 올리는 방식입니다.'
+    },
+    {
+      feature: '다중 AI 연결 (Gemini·ChatGPT·Claude)', state: 'ok',
+      tech: '각 제공자 REST API (사용자 키)', cost: 'Gemini 무료 한도 / OpenAI·Anthropic 키별 과금',
+      cond: '설정에서 제공자를 고르고 키를 넣으면 대화 탭에서 그 AI가 실제로 답합니다. ChatGPT Plus 구독과 API 과금은 별개입니다. 키는 브라우저에만 저장합니다.'
+    },
+    {
+      feature: 'Google OAuth 실제 연동', state: 'ok',
+      tech: 'Google Identity Services (클라이언트 사이드 OAuth 2.0)', cost: '0원',
+      cond: '사용자가 Google Cloud 콘솔에서 무료 OAuth 클라이언트 ID를 만들어 승인된 JavaScript 원본에 이 사이트 주소를 추가해야 합니다. 토큰은 탭에만 보관되고 약 1시간 뒤 만료됩니다.'
+    },
+    {
+      feature: 'Gmail 최근 메일 조회·요약', state: 'ok',
+      tech: 'Gmail API (gmail.readonly)', cost: '0원',
+      cond: '연결 후 실제 메일을 읽기 전용으로 가져옵니다. 네이버 메일은 Gmail로 전달하면 함께 보입니다. 메일 발송은 이 앱에서 하지 않습니다.'
+    },
+    {
+      feature: 'Google 캘린더 조회·일정 등록', state: 'ok',
+      tech: 'Google Calendar API v3 (calendar.events)', cost: '0원',
+      cond: '연결 후 오늘·이번 주 일정을 읽고, 앱의 일정을 실제 캘린더에 등록합니다. 앱 내부 일정과는 별도로 저장됩니다.'
+    },
+    {
+      feature: 'YouTube 쇼츠 업로드', state: 'part',
+      tech: 'YouTube Data API v3 resumable upload', cost: '0원(쿼터)',
+      cond: '연결 + youtube.upload 권한 필요. Google 심사 전 프로젝트에서는 공개로 올려도 비공개로 고정될 수 있어 YouTube 스튜디오에서 확인해야 합니다.'
+    },
+    {
+      feature: 'Blogger 글 발행', state: 'part',
+      tech: 'Blogger API v3', cost: '0원',
+      cond: '연결 + blogger 권한, 블로그 1개 이상. 발행은 실제로 공개되므로 제목·본문을 확인한 뒤 누르세요.'
+    },
+    {
+      feature: '정해진 시간 자동 실행', state: 'ok',
+      tech: 'GitHub Actions 예약(cron)', cost: '0원(월 2,000분)',
+      cond: '브라우저 앱이 닫혀 있을 때는 GitHub Actions가 대신 실행합니다. 저장소에 워크플로 파일과 시크릿을 넣어야 합니다.'
+    },
+    {
+      feature: '내 AI 성향 진단·성장 미션', state: 'ok',
+      tech: '자체 8문항 계산 + Canvas 결과 카드', cost: '0원',
+      cond: '자기이해를 돕는 참고 자료입니다. 심리·의학적 진단이나 채용·평가에 쓰는 도구가 아닙니다. 결과는 브라우저에만 저장되고 미션은 업무 탭에 실제 등록됩니다.'
+    },
     {
       feature: '앱 배포·접속', state: 'ok',
       tech: 'GitHub Pages(정적 호스팅)', cost: '0원',
@@ -214,7 +270,7 @@
     {
       feature: '일정 관리', state: 'ok',
       tech: '자체 일정 데이터 + 날짜 계산', cost: '0원',
-      cond: '앱 내부 일정만 관리. Google 캘린더와의 양방향 동기화는 OAuth 구현이 필요해 미포함.'
+      cond: '앱 내부 일정과 Google 캘린더 일정을 각각 다룹니다. 연결하면 앱 일정을 캘린더로 보낼 수 있습니다.'
     },
     {
       feature: 'PWA 설치·홈 화면 추가', state: 'ok',
@@ -223,8 +279,8 @@
     },
     {
       feature: 'Gmail 자동 읽기·발송', state: 'part',
-      tech: 'Gmail API + OAuth(PKCE)', cost: '0원',
-      cond: '브라우저 단독으로 읽기는 가능하나 발송·첨부는 제약이 큼. 서버 중계가 없으면 안정적 자동화가 어려워 현재는 바로가기만 제공.'
+      tech: 'Gmail API + OAuth', cost: '0원',
+      cond: '읽기·요약은 실제로 동작합니다. 발송은 일부러 넣지 않았습니다(되돌릴 수 없는 외부 행동). 필요하면 다음 단계에서 확인 후 발송으로 넣을 수 있습니다.'
     },
     {
       feature: '네이버 메일 자동 처리', state: 'no',
@@ -234,7 +290,7 @@
     {
       feature: '캘린더·드라이브 동기화', state: 'part',
       tech: 'Google Identity Services + REST', cost: '0원',
-      cond: 'OAuth 클라이언트 ID 등록과 동의 화면 구성이 필요. 다음 단계에서 추가 가능.'
+      cond: '캘린더 조회·등록은 구현했습니다. 드라이브 파일 업로드는 이번 범위에 넣지 않았습니다.'
     },
     {
       feature: '실제 결제·예약', state: 'cost',
@@ -252,14 +308,14 @@
       cond: '알림 발송용 서버가 필요합니다. 앱을 열었을 때의 알림 표시는 가능하나, 닫힌 앱 푸시는 미포함.'
     },
     {
-      feature: '이미지·영상 생성', state: 'cost',
-      tech: '외부 생성 API', cost: '키별 무료 한도/유료',
-      cond: '무료 한도가 있는 외부 API 키를 사용자가 넣는 방식이면 0원으로 가능. 현재 미포함.'
+      feature: 'AI 이미지 생성 (새 그림)', state: 'cost',
+      tech: '외부 이미지 생성 API', cost: '키별 무료 한도/유료',
+      cond: '업로드한 이미지를 영상으로 만드는 렌더링은 실제로 동작합니다. 그림 자체를 AI로 새로 그리는 기능은 외부 생성 API 키가 필요해 이번 범위에 없습니다.'
     },
     {
-      feature: '파일 자동 업로드·렌더링', state: 'no',
-      tech: '브라우저 샌드박스', cost: '—',
-      cond: '브라우저는 임의 파일 시스템·인코더에 접근할 수 없습니다. 사용자가 직접 올리는 방식만 가능.'
+      feature: '파일 자동 업로드·렌더링', state: 'ok',
+      tech: 'Canvas + MediaRecorder + YouTube API', cost: '0원',
+      cond: '사용자가 올린 이미지로 영상을 만들어 YouTube에 올리는 것까지 실제로 됩니다. 로컬 파일을 몰래 읽거나 서버 없이 예약 업로드하는 것은 불가합니다.'
     }
   ];
 
