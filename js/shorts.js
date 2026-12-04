@@ -782,7 +782,77 @@
   }
 
   /* ---------------- 초기화 ---------------- */
+
+  /* Free shopping video template: real product facts only, no fabricated claims. */
+  function shoppingPlan(name, benefit, action) {
+    return [
+      ['구매 전 체크', name + ', 어떤 점을 살펴봐야 할까요?'],
+      ['상품 소개', name],
+      ['확인한 특징', benefit],
+      ['사용 전 확인', '상품 상세 설명과 사용 방법을 확인하세요.'],
+      ['구매 체크', '가격·배송·옵션·교환 조건을 비교해 보세요.'],
+      ['자세히 보기', action || '상품 상세 페이지에서 확인하세요.']
+    ];
+  }
+  async function prepareShopping(name, benefit, action, photo) {
+    if(studio.recording || studio.previewing) throw new Error('재생이나 렌더링을 먼저 멈춰 주세요.');
+    var rows=shoppingPlan(name,benefit,action);
+    var image=null;
+    if(photo) {
+      if(!/^image\//.test(photo.type)||photo.size>20*1024*1024)throw new Error('20MB 이하 이미지 파일을 선택해 주세요.');
+      var url=URL.createObjectURL(photo);
+      try { image=(await loadImage(url,photo.name)).img; } finally { URL.revokeObjectURL(url); }
+    }
+    var colors=['#164e3b','#1c3b38','#25465c','#233b30','#364152','#164e3b'];
+    var slides=[];
+    for(var i=0;i<rows.length;i++){
+      var c=document.createElement('canvas'); c.width=720;c.height=1280;
+      var x=c.getContext('2d');
+      x.fillStyle=colors[i];x.fillRect(0,0,720,1280);
+      x.fillStyle='#f3f5ed';x.fillRect(44,160,632,835);
+      x.fillStyle=colors[i];x.font='bold 32px '+fontStack();x.textAlign='center';
+      x.fillText('SHOPPING GUIDE  /  0'+(i+1),360,225);
+      if(image && i<4) {
+        var scale=Math.min(548/image.naturalWidth,480/image.naturalHeight);
+        var iw=image.naturalWidth*scale,ih=image.naturalHeight*scale;
+        x.drawImage(image,360-iw/2,290+(480-ih)/2,iw,ih);
+        x.font='bold 46px '+fontStack();
+        x.fillText(rows[i][0],360,850,560);
+      } else {
+        x.font='bold 68px '+fontStack();
+        wrapLines(x,rows[i][0],530,3).forEach(function(line,j){x.fillText(line,360,500+j*84)});
+        x.font='bold 36px '+fontStack();
+        wrapLines(x,rows[i][1],530,4).forEach(function(line,j){x.fillText(line,360,680+j*52)});
+      }
+      x.fillStyle='#d8eadf';x.font='bold 28px '+fontStack();x.fillText('초록이 · 쇼핑 쇼츠',360,1060);
+      var slide=await loadImage(c.toDataURL('image/jpeg',.92),rows[i][0]);
+      slide.caption=rows[i][1];slides.push(slide);
+    }
+    studio.slides=slides;
+    saveConfig({hook:name,subtitle:'',perSlide:5,quality:'720',motion:'zoom',format:'auto'});
+    $('#studioHook').value=name;$('#studioSubtitle').value='';$('#studioPerSlide').value='5';$('#studioQuality').value='720';$('#studioMotion').value='zoom';$('#studioFormat').value='auto';
+    renderSlides();drawIdle();
+    return rows;
+  }
+  function bindShopping(){
+    var f=$('#shopping-form');if(!f)return;
+    f.addEventListener('submit',async function(e){
+      e.preventDefault();
+      var d=new FormData(f),name=String(d.get('name')).trim(),benefit=String(d.get('benefit')).trim(),action=String(d.get('action')).trim();
+      if(!name||!benefit)return;
+      if(studio.slides.length&&!confirm('현재 장면을 새 쇼핑 쇼츠 6장으로 교체할까요?'))return;
+      var b=f.querySelector('button[type=submit]'),out=$('#shopping-result');b.disabled=true;out.textContent='장면 준비 중';
+      try{
+        var photo=d.get('photo');var rows=await prepareShopping(name,benefit,action,photo&&photo.size?photo:null);
+        out.textContent='30초 초안 · 6장 준비 완료\n'+rows.map(function(r,i){return (i*5)+'~'+((i+1)*5)+'초 | '+r[1]}).join('\n')+'\n영상 파일을 만들려면 아래 렌더링 버튼을 누르세요. 음성은 별도 오디오가 필요합니다.';
+        $('#shopping-render').hidden=false;
+      }catch(err){out.textContent='준비 실패: '+err.message}finally{b.disabled=false}
+    });
+    $('#shopping-render').addEventListener('click',function(){if(!studio.slides.length)return;$('#studioRender').scrollIntoView({block:'center',behavior:'smooth'});render()});
+  }
+
   function init() {
+    bindShopping();
     var cfg = config();
     if ($('#studioHook')) $('#studioHook').value = cfg.hook;
     if ($('#studioSubtitle')) $('#studioSubtitle').value = cfg.subtitle;
