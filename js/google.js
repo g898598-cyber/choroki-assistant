@@ -18,6 +18,9 @@
 
   var SCOPES = [
     'https://www.googleapis.com/auth/gmail.readonly',
+    'https://www.googleapis.com/auth/gmail.send',
+    'https://www.googleapis.com/auth/drive.metadata.readonly',
+    'https://www.googleapis.com/auth/drive.file',
     'https://www.googleapis.com/auth/calendar.events',
     'https://www.googleapis.com/auth/youtube.upload',
     'https://www.googleapis.com/auth/blogger',
@@ -436,7 +439,7 @@
   function setupSteps() {
     return [
       '1. console.cloud.google.com 에서 새 프로젝트를 만듭니다. (무료)',
-      '2. API 및 서비스 → 라이브러리에서 Gmail API, Google Calendar API, YouTube Data API v3, Blogger API v3를 사용 설정합니다.',
+      '2. API 및 서비스 → 라이브러리에서 Gmail API, Google Calendar API, YouTube Data API v3, Blogger API v3, Google Drive API, Google Docs API, Google Sheets API를 사용 설정합니다.',
       '3. API 및 서비스 → OAuth 동의 화면에서 외부 사용자로 만들고, 본인 계정을 테스트 사용자로 추가합니다.',
       '4. 사용자 인증 정보 → OAuth 클라이언트 ID 만들기 → 웹 애플리케이션을 선택합니다.',
       '5. 승인된 JavaScript 원본에 ' + location.origin + ' 를 추가합니다. (끝에 / 없이)',
