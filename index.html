@@ -156,7 +156,7 @@
             </button>
           </div>
 
-          <p class="composer-note" id="composerNote">AI 키가 없으면 로컬 규칙으로 동작합니다 · 데이터는 이 기기에만 저장</p>
+          <p class="composer-note" id="composerNote">무료 기본 기능 사용 가능 · 자유 AI 대화는 연결 필요</p>
         </div>
       </section>
 
@@ -201,7 +201,20 @@
           </div>
         </div>
 
-        <div class="studio-grid">
+        <div class="card" id="shopping-studio">
+<h2 class="card-title">쇼핑 쇼츠 자동 초안 · 무료</h2>
+<p class="desc">상품명과 확인한 특징을 넣으면 30초 영상의 대본과 장면 6장을 준비합니다. AI 키 없이 이용 가능합니다.</p>
+<form id="shopping-form" style="display:grid;gap:10px">
+<label>상품명<input name="name" maxlength="60" required placeholder="예: 접이식 주방 선반"></label>
+<label>실제 확인한 장점<textarea name="benefit" rows="3" required maxlength="120" placeholder="예: 접어서 보관할 수 있고 높이 조절 가능"></textarea></label>
+<label>마무리 문구<input name="action" maxlength="80" placeholder="예: 상세 페이지에서 확인하세요"></label>
+<label>사용 권한이 있는 상품 사진 (선택)<input name="photo" type="file" accept="image/*"></label>
+<button type="submit" class="btn btn-primary">30초 대본·장면 만들기</button>
+</form><p id="shopping-result" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+<button id="shopping-render" type="button" class="btn btn-primary" hidden>실제 영상 파일 만들기</button>
+<p class="fineprint">템플릿 영상입니다. 상품 사진이나 실제 촬영 장면을 AI로 새로 생성하지 않으며 자동 음성은 영상에 포함되지 않습니다. 제휴 광고라면 게시 전 광고 표시를 넣어 주세요.</p>
+</div>
+<div class="studio-grid">
           <div class="studio-left">
             <div class="card">
               <div class="card-head">
@@ -631,10 +644,10 @@
 <script src="js/data.js"></script>
 <script src="js/store.js"></script>
 <script src="js/speech.js"></script>
-<script src="js/nlu.js"></script>
+<script src="js/nlu.js?v=332"></script>
 <script src="js/ai.js"></script>
 <script src="js/google.js"></script>
-<script src="js/shorts.js"></script>
+<script src="js/shorts.js?v=332"></script>
 <script src="js/profile.js"></script>
 <script src="js/character.js"></script>
 <script src="js/credits.js"></script>
