@@ -475,6 +475,7 @@
       if (inVerse) continue;
       var before = src.charAt(start - 1), after = src.charAt(start + m[0].length);
       if (before === '-' || after === '-' || after === ':' || before === ':' || after === '.') continue;
+      if (/[A-Za-z]/.test(before)) continue;   /* top2010 같은 채널명·영문 표기는 건너뜀 */
       if (n < 100) continue;
       var read = readNumber(n);
       if (src.indexOf(read) !== -1) continue;

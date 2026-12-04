@@ -372,7 +372,7 @@
     html += '<div class="morn-strip">' + MO.PRESETS.map(function (p) {
       var st = MO.statusOf(p.id);
       var meta = MORN_STATUS[st] || MORN_STATUS.none;
-      return '<span class="morn-pill ' + (st === 'ok' ? 'is-ok' : st === 'none' ? '' : 'is-doing') + '">' + p.icon + ' ' + esc(p.time) + ' ' + esc(meta.label) + '</span>';
+      return '<span class="morn-pill ' + (st === 'ok' ? 'is-ok' : st === 'none' ? '' : 'is-doing') + '" id="morn-pill-' + p.id + '">' + p.icon + ' ' + esc(p.time) + ' ' + esc(meta.label) + '</span>';
     }).join('') + '</div>';
 
     MO.PRESETS.forEach(function (p) { html += morningCardHTML(p); });
@@ -403,6 +403,7 @@
 
   function refreshMorningStatus() {
     var pr = MO.progress();
+    renderHomeTop();
     var sub = $('#mornProgress');
     if (sub) sub.textContent = MO.dateLabel() + ' · 3종 중 ' + pr.done + '종 검수 완료';
     MO.PRESETS.forEach(function (p) {
@@ -412,6 +413,11 @@
       var meta = MORN_STATUS[st] || MORN_STATUS.none;
       el.className = 'status-pill ' + meta.cls;
       el.textContent = meta.label;
+      var pill = $('#morn-pill-' + p.id);
+      if (pill) {
+        pill.className = 'morn-pill ' + (st === 'ok' ? 'is-ok' : st === 'none' ? '' : 'is-doing');
+        pill.textContent = p.icon + ' ' + p.time + ' ' + meta.label;
+      }
     });
   }
 
