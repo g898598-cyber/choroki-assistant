@@ -801,7 +801,7 @@
     box.textContent = 'AI가 메일을 정리하는 중입니다…';
     var text = '다음은 내 Gmail 최근 메일이다. 중요한 순서로 3줄 이내로 요약하고, 답장이 필요한 메일을 한 줄로 알려 줘.\n' +
       gmailCache.map(function (m, i) { return (i + 1) + ') ' + m.subject + ' / ' + m.from + ' / ' + m.snippet; }).join('\n');
-    AI.ask({ text: text }).then(function (res) {
+    (window.ChorokiCredits ? window.ChorokiCredits.ask({ text: text }) : AI.ask({ text: text })).then(function (res) {
       box.textContent = res.reply || '요약 결과가 비어 있습니다.';
     }).catch(function (err) {
       box.textContent = '요약 실패 — ' + err.message;
@@ -1050,7 +1050,7 @@
     S.addChat('user', text);
     renderChat(true);
 
-    if (AI.hasKey()) {
+    if (AI.hasKey() || (window.ChorokiCredits && window.ChorokiCredits.hasHosted())) {
       busy = true;
       renderChat(true);
       AI.ask({ text: text }).then(function (res) {
@@ -1081,6 +1081,10 @@
         renderChat(true);
       }).catch(function (err) {
         busy = false;
+        if (window.ChorokiCredits && (window.ChorokiCredits.hasHosted() || /크레딧/.test(err.message))) {
+          S.addChat('assistant', err.message, { mode: 'local', chips: [] });
+          renderChat(true); return;
+        }
         var res = null;
         try { res = NLU.handleLocal(text); } catch (e) { res = { reply: '처리에 실패했습니다. 다시 시도해 주세요.', chips: [] }; }
         var msg = 'AI 호출에 실패했습니다 — ' + err.message +
