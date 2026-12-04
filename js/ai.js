@@ -347,20 +347,34 @@
   }
 
   function geminiGenerate(text, maxTokens) {
-    return geminiPost(modelOf('gemini'), {
+    var body = {
       systemInstruction: { parts: [{ text: rawSystem() }] },
       contents: [{ role: 'user', parts: [{ text: text }] }],
       generationConfig: { temperature: 0.7, topP: 0.95, maxOutputTokens: maxTokens }
-    }, 120000).then(function (body) {
-      var cand = body.candidates && body.candidates[0];
-      var parts = (cand && cand.content && cand.content.parts) || [];
-      var raw = parts.map(function (p) { return p.text || ''; }).join('').trim();
-      if (!raw) {
-        var reason = body.promptFeedback && body.promptFeedback.blockReason;
-        throw new Error(reason ? '요청이 안전 정책으로 차단되었습니다. (' + reason + ')' : 'Gemini가 빈 응답을 보냈습니다.');
+    };
+    /* 2.5 계열은 생각(thinking)에 토큰을 먼저 쓰면 긴 글이 잘릴 수 있어
+       생각을 끄고 보냅니다. 모델이 지원하지 않으면(400) 그냥 다시 보냅니다. */
+    var useThinkingOff = /^gemini-2\.5/.test(modelOf('gemini'));
+    if (useThinkingOff) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    var call = function () {
+      return geminiPost(modelOf('gemini'), body, 120000).then(function (res) {
+        var cand = res.candidates && res.candidates[0];
+        var parts = (cand && cand.content && cand.content.parts) || [];
+        var raw = parts.map(function (p) { return p.text || ''; }).join('').trim();
+        if (!raw) {
+          var reason = res.promptFeedback && res.promptFeedback.blockReason;
+          throw new Error(reason ? '요청이 안전 정책으로 차단되었습니다. (' + reason + ')' : 'Gemini가 빈 응답을 보냈습니다.');
+        }
+        if (cand.finishReason === 'MAX_TOKENS') raw += '\n\n(응답이 길어 끝이 잘렸습니다. 지침을 나누어 다시 실행해 주세요.)';
+        return raw;
+      });
+    };
+    return call().catch(function (e) {
+      if (useThinkingOff && /400/.test(e.message || '')) {
+        delete body.generationConfig.thinkingConfig;
+        return call();
       }
-      if (cand.finishReason === 'MAX_TOKENS') raw += '\n\n(응답이 길어 끝이 잘렸습니다. 지침을 나누어 다시 실행해 주세요.)';
-      return raw;
+      throw e;
     });
   }
 
