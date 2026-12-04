@@ -33,6 +33,7 @@ alter table public.choroki_referral enable row level security;
 alter table public.choroki_orders enable row level security;
 alter table public.choroki_usage enable row level security;
 revoke all on public.choroki_wallet,public.choroki_referral,public.choroki_orders,public.choroki_usage from anon,authenticated;
+grant select on public.choroki_orders to service_role;
 -- All access is through narrowly scoped functions; client cannot write balances.
 create or replace function public.choroki_refresh(p_user uuid) returns void
 language plpgsql security definer set search_path='' as $$
