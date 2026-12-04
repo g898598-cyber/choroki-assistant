@@ -2,7 +2,7 @@
  * Never put service role, payment secret or AI provider keys here. */
 (function(){
 'use strict';
-const cfg=Object.freeze({url:'',publicKey:''}); // https://PROJECT.supabase.co, publishable/anon key
+const cfg=Object.freeze({url:'',publicKey:'',tossClientKey:''}); // https://PROJECT.supabase.co, publishable/anon key
 const enabled=/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(cfg.url)&&!!cfg.publicKey;
 const S=window.ChorokiStore, $=id=>document.getElementById(id);
 const key='choroki.demo.credit.v1', authKey='choroki.credit.auth.v1';
@@ -15,7 +15,9 @@ function local(){
  const fresh={day:day(),free:30};save(localStorage,key,fresh);return fresh;
 }
 let session=enabled?read(sessionStorage,authKey):null,wallet=null;
-const incoming=new URLSearchParams(location.search).get('ref');
+const callback=new URLSearchParams(location.search);
+const incoming=callback.get('ref');
+if(callback.get('checkout')==='success'&&callback.get('paymentKey')&&callback.get('orderId'))save(sessionStorage,'choroki.pending.payment',{paymentKey:callback.get('paymentKey'),orderId:callback.get('orderId'),amount:Number(callback.get('amount'))});
 if(incoming&&/^[0-9a-f-]{36}$/i.test(incoming))try{localStorage.setItem('choroki.pending.ref',incoming)}catch{}
 function authOK(){return enabled&&!!session?.access_token}
 function status(t){const el=$('credit-status');if(el)el.textContent=t}
@@ -25,6 +27,7 @@ function paint(){
  if($('credit-home'))$('credit-home').textContent=(authOK()?'크레딧 ':'체험 크레딧 ')+total;
  if($('credit-total'))$('credit-total').textContent=total+' C';
  if($('credit-breakdown'))$('credit-breakdown').textContent='매일 무료 '+w.free+' · 초대 '+w.bonus+' · 구매 '+w.paid;
+ if($('credit-shop-title'))$('credit-shop-title').textContent=cfg.tossClientKey?'크레딧 충전 상품':'크레딧 충전 상품 · 출시 예정';
  if($('credit-mode'))$('credit-mode').textContent=authOK()?'회원 지갑 · 서버 잔액':enabled?'로그인 전 · 기기별 체험':'기기별 체험 · 유료 지갑 서버 준비 중';
  if($('credit-account'))$('credit-account').hidden=!enabled;
  if($('credit-login'))$('credit-login').hidden=authOK();
@@ -55,6 +58,13 @@ async function refresh(){
  }
  paint();
 }
+async function finishPayment(){
+ const p=read(sessionStorage,'choroki.pending.payment');if(!p)return;
+ if(!authOK()){status('결제 확인을 위해 같은 계정으로 로그인하세요. 다시 결제하지 마세요.');return}
+ const r=await request('/functions/v1/choroki-payment',p,await token());if(!r.ok)throw Error('결제 확인 실패');
+ sessionStorage.removeItem('choroki.pending.payment');await refresh();status('결제 승인 및 '+r.credits+' C 충전 완료.');
+}
+async function loadToss(){if(window.TossPayments)return;await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://js.tosspayments.com/v2/standard';s.onload=resolve;s.onerror=()=>reject(Error('결제 SDK 연결 실패'));document.head.append(s)});}
 async function ui(button,fn){button.disabled=true;try{await fn()}catch(e){status(e.message||String(e))}finally{button.disabled=false;paint()}}
 async function ask(opts){
  if(authOK()){
@@ -70,8 +80,9 @@ async function ask(opts){
  return navigator.locks?.request?navigator.locks.request('choroki-credit-demo',execute):execute();
 }
 function init(){
- paint();refresh().catch(e=>status(e.message));
- $('credit-refresh').onclick=()=>ui($('credit-refresh'),async()=>{await refresh();status('잔액을 확인했습니다.')});
+ paint();refresh().then(()=>finishPayment()).catch(e=>status(e.message));
+ if(callback.get('checkout')){setTimeout(()=>window.ChorokiUI?.switchView('connect'),0);if(callback.get('checkout')==='fail')status('결제가 취소되었거나 인증에 실패했습니다.');}
+ $('credit-refresh').onclick=()=>ui($('credit-refresh'),async()=>{await refresh();if(read(sessionStorage,'choroki.pending.payment'))await finishPayment();else status('잔액을 확인했습니다.')});
  $('credit-share').onclick=()=>ui($('credit-share'),async()=>{
   const url=location.origin+location.pathname;
   if(navigator.share){await navigator.share({title:'초록이 AI 비서',url});status('공유 완료. 일반 공유는 크레딧 지급 대상이 아닙니다.')}
@@ -90,12 +101,20 @@ function init(){
   const r=await request(signup?'/auth/v1/signup?redirect_to='+encodeURIComponent(location.origin+location.pathname):'/auth/v1/token?grant_type=password',p);
   f.elements.password.value='';
   if(!r.access_token){status('이메일 인증 후 로그인해 주세요.');return}
-  session=r;save(sessionStorage,authKey,session);await refresh();status('로그인 완료.');
+  session=r;save(sessionStorage,authKey,session);await refresh();if(read(sessionStorage,'choroki.pending.payment'))await finishPayment();else status('로그인 완료.');
  })};
  $('credit-logout').onclick=()=>{session=null;wallet=null;sessionStorage.removeItem(authKey);paint();status('이 기기에서 로그아웃했습니다.')};
  document.querySelectorAll('[data-pack]').forEach(b=>b.onclick=()=>ui(b,async()=>{
   const o=await rpc('choroki_new_order',{p_pack:b.dataset.pack});
-  status('구매 요청 번호: '+o.id+'\n'+o.amount_krw.toLocaleString()+'원 / '+o.credits+' C\n결제 연동 전입니다. 돈을 보내지 마세요. 결제 확인 전 크레딧은 지급되지 않습니다.');
+  if(!cfg.tossClientKey){status('구매 요청 번호: '+o.id+'\n'+o.amount_krw.toLocaleString()+'원 / '+o.credits+' C\n결제 연동 전입니다. 돈을 보내지 마세요. 결제 확인 전 크레딧은 지급되지 않습니다.');return}
+  if(read(sessionStorage,'choroki.pending.payment'))throw Error('확인 중인 결제가 있습니다. 잔액 확인 버튼을 먼저 누르세요.');
+  if(!confirm(o.credits+' C · '+o.amount_krw.toLocaleString()+'원 결제창을 열까요?'))return;
+  if(!wallet?.invite_code)await refresh();
+  await loadToss();
+  const payment=window.TossPayments(cfg.tossClientKey).payment({customerKey:wallet.invite_code});
+  const base=location.origin+location.pathname;
+  await payment.requestPayment({method:'CARD',amount:{currency:'KRW',value:o.amount_krw},orderId:o.id,orderName:'초록이 크레딧 '+o.credits+' C',successUrl:base+'?checkout=success',failUrl:base+'?checkout=fail'});
+
  }));
  window.addEventListener('focus',()=>refresh().catch(()=>{}));
  window.addEventListener('storage',e=>{if(e.key===key)paint()});
