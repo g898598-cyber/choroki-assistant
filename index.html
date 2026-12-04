@@ -76,7 +76,7 @@
 
     <div class="sb-foot">
       <span class="badge badge-local" id="aiBadge">로컬 모드</span>
-      <span class="sb-ver">CHOROKI v3.2</span>
+      <span class="sb-ver">CHOROKI v3.3</span>
     </div>
   </aside>
 
@@ -116,7 +116,8 @@
             <span class="ms-item done"><b id="msDone">0</b>완료</span>
             <span class="ms-go" aria-hidden="true">›</span>
           </button>
-          <div class="mini-links" id="homeLinks"></div>
+          <button type="button" id="credit-home" class="mini-link" data-goto="connect" style="align-self:flex-start">체험 크레딧 30</button>
+<div class="mini-links" id="homeLinks"></div>
         </div>
         <div class="chat-scroll" id="chatScroll"></div>
 
@@ -379,8 +380,19 @@
           </div>
         </div>
 
-        <div class="card" id="agent-desk">
-<h2 class="card-title">초록이 비서센터 · v3.2</h2>
+        <div class="card" id="credit-wallet" style="border:1px solid #c9e8d6">
+<h2 class="card-title">크레딧 지갑</h2><p id="credit-mode" class="fineprint"></p>
+<div style="font-size:32px;font-weight:800;color:#166534" id="credit-total">30 C</div>
+<p id="credit-breakdown"></p><p class="fineprint">한국 시간 매일 0시 무료 30 C로 갱신 (무료분 이월 없음). AI 대화 1회 1 C. 일반 기능은 무료. 유료 및 초대분은 별도 보관.</p>
+<div class="btn-row"><button type="button" id="credit-refresh" class="btn btn-ghost">잔액 확인</button><button type="button" id="credit-share" class="btn btn-ghost">앱 공유</button><button type="button" id="credit-invite" class="btn btn-primary" disabled>친구 초대 +20 C</button></div>
+<p class="fineprint">새 친구의 가입·이메일 인증 후 보상 (하루 최대 3명). 단순 공유는 보상되지 않습니다. 회원 서버 활성화 후 이용 가능합니다.</p>
+<div id="credit-account" hidden><form id="credit-login" style="display:grid;gap:8px;margin:12px 0"><label>이메일<input name="email" type="email" autocomplete="email" required></label><label>비밀번호<input name="password" type="password" minlength="8" required autocomplete="current-password"></label><div class="btn-row"><button type="submit" value="login" class="btn btn-primary">로그인</button><button type="submit" value="signup" class="btn btn-ghost">가입</button></div></form><button type="button" id="credit-logout" class="btn btn-ghost" hidden>로그아웃</button></div>
+<h3>크레딧 충전 상품 · 출시 예정</h3>
+<div style="display:grid;gap:8px"><button type="button" class="btn btn-ghost" data-pack="starter" disabled>300 C · 4,900원</button><button type="button" class="btn btn-ghost" data-pack="plus" disabled>800 C · 9,900원</button><button type="button" class="btn btn-ghost" data-pack="pro" disabled>2,000 C · 19,900원</button></div>
+<p class="fineprint">결제 시스템 연동 전에는 구매 요청만 준비할 수 있습니다. 실제 결제·유료 크레딧 지급은 하지 않습니다. 체험 모드는 기기별이며 금전 가치가 없습니다.</p>
+<p id="credit-status" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></p></div>
+<div class="card" id="agent-desk">
+<h2 class="card-title">초록이 비서센터 · v3.3</h2>
 <p class="desc">일정·메일·검색·문서·전화·업무를 한곳에서 관리합니다. 실제 실행과 바로가기를 구분합니다.</p>
 <div class="btn-row">
 <button type="button" class="btn btn-primary" id="desk-brief">오늘의 브리핑</button>
@@ -585,7 +597,7 @@
           <p class="fineprint">내보낸 파일에는 지침·기억·업무 기록·진단 결과·대화 기록이 담깁니다. AI 키와 Google 토큰은 내보내지 않습니다.</p>
         </div>
 
-        <p class="appfoot">초록이에이전트 CHOROKI AGENT v3.2 · GitHub Pages + 브라우저 저장 · 추가 비용 0원<br>데이터는 이 기기의 브라우저에만 남습니다. 다른 기기와 자동 동기화되지 않습니다.</p>
+        <p class="appfoot">초록이에이전트 CHOROKI AGENT v3.3 · GitHub Pages + 브라우저 저장 · 추가 비용 0원<br>데이터는 이 기기의 브라우저에만 남습니다. 다른 기기와 자동 동기화되지 않습니다.</p>
       </section>
     </main>
   </div>
@@ -614,6 +626,7 @@
 <script src="js/shorts.js"></script>
 <script src="js/profile.js"></script>
 <script src="js/character.js"></script>
+<script src="js/credits.js"></script>
 <script src="js/ui.js"></script>
 <script>
 (function(){
