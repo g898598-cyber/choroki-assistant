@@ -223,7 +223,7 @@
 
   var MINI_LINKS = [
     { label: '오늘 일정', act: 'mini-agenda' },
-    { label: '쇼츠 스튜디오', goto: 'shorts' },
+    { label: '쇼핑·쇼츠 제작', goto: 'shorts' },
     { label: '성향 진단', goto: 'profile' },
     { label: '연결', goto: 'connect' },
     { label: '설정', goto: 'settings' }
@@ -273,7 +273,7 @@
     if (note) {
       note.innerHTML = AI.hasKey()
         ? esc(AI.label()) + ' 연결됨 · 데이터는 이 기기에만 저장'
-        : 'AI 키가 없으면 로컬 규칙으로 동작합니다 · 데이터는 이 기기에만 저장';
+        : '무료 기본 기능 사용 가능 · 자유 AI 대화는 연결 필요';
     }
     var badge = $('#aiBadge');
     if (badge) {
@@ -355,7 +355,7 @@
 
   function intentCard(text) {
     var t = String(text || '');
-    if (/(쇼츠|숏츠|릴스|reels|영상)/i.test(t) && /(만들|제작|생성|렌더|편집|찍)/.test(t)) return { type: 'shorts' };
+    if (/(쇼츠|숏츠|쇼트|숏트|숏폼|릴스|shorts|reels|영상)/i.test(t) && /(만들|제작|생성|렌더|편집|찍)/.test(t)) return { type: 'shorts' };
     if (/(성향|진단|mbti|검사|쓸\s*것인가|말\s*것인가)/i.test(t)) return { type: 'profile' };
     if (/(메일|메일함|받은편지|인박스)/.test(t) && /(확인|보여|읽|정리|봐)/.test(t)) return { type: 'mail' };
     if (/(일정|스케줄)/.test(t) && /(보여|알려|정리|뭐|목록|조회|있어|어때)/.test(t)) return { type: 'agenda' };
