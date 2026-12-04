@@ -14,6 +14,7 @@
   var SH = window.ChorokiShorts;
   var PF = window.ChorokiProfile;
   var CH = window.ChorokiCharacter;
+  var MO = window.ChorokiMorning;
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
@@ -46,7 +47,7 @@
   }
 
   /* ---------------- 화면 전환 ---------------- */
-  var VIEW_TITLE = { chat: '', tasks: '업무 현황', shorts: '쇼츠 스튜디오', profile: '내 AI 성향 진단', connect: '연결', settings: '설정' };
+  var VIEW_TITLE = { chat: '', morning: '매일 아침 앞단', tasks: '업무 현황', shorts: '쇼츠 스튜디오', profile: '내 AI 성향 진단', connect: '연결', settings: '설정' };
   var APP_NAME = '초록이에이전트';
 
   function isDesktop() {
@@ -88,6 +89,7 @@
       setTimeout(function () { var inp = $('#chatInput'); if (inp) inp.focus(); }, 90);
     }
     if (name === 'settings') renderSettings();
+    if (name === 'morning') renderMorning();
     if (name === 'connect') renderGoogle();
     if (name === 'profile' && PF) PF.render();
     if (name === 'tasks') renderTasks();
@@ -191,6 +193,11 @@
       return cardShell('🔗', '연결', 'Google OAuth · 12개 모듈의 동작 범위',
         '<button class="act-btn" type="button" data-goto="connect">연결 열기</button>');
     }
+    if (card.type === 'morning') {
+      var pr = MO ? MO.progress() : { done: 0, total: 3 };
+      return cardShell('🌅', '매일 아침 앞단', '오늘 ' + pr.done + '/' + pr.total + '종 검수 완료 · 10채널 기획·썸네일 카피·음악 영상',
+        '<button class="act-btn" type="button" data-act="open-morning">🌅 오늘의 앞단 열기</button>');
+    }
     if (card.type === 'settings') {
       return cardShell('⚙️', '설정', 'AI 키 · 프로젝트 지침 · 장기 기억',
         '<button class="act-btn" type="button" data-goto="settings">설정 열기</button>');
@@ -222,6 +229,7 @@
   }
 
   var MINI_LINKS = [
+    { label: '🌅 오늘 앞단', goto: 'morning' },
     { label: '오늘 일정', act: 'mini-agenda' },
     { label: '쇼핑·쇼츠 제작', goto: 'shorts' },
     { label: '성향 진단', goto: 'profile' },
@@ -237,9 +245,12 @@
     if (d) d.textContent = st.done;
     var links = $('#homeLinks');
     if (!links) return;
+    var morn = MO ? MO.progress() : null;
     links.innerHTML = MINI_LINKS.map(function (l) {
       var attr = l.goto ? 'data-goto="' + l.goto + '"' : 'data-act="' + l.act + '"';
-      return '<button class="mini-link" type="button" ' + attr + '>' + esc(l.label) + '</button>';
+      var label = l.label;
+      if (l.goto === 'morning' && morn) label = '🌅 오늘 앞단 ' + morn.done + '/' + morn.total;
+      return '<button class="mini-link" type="button" ' + attr + '>' + esc(label) + '</button>';
     }).join('');
   }
 
@@ -281,6 +292,192 @@
       badge.className = 'badge ' + (AI.hasKey() ? 'badge-live' : 'badge-local');
     }
     if (scroll !== false) el.scrollTop = el.scrollHeight;
+  }
+
+  /* ---------------- 매일 아침 앞단 ---------------- */
+  var MORN_STATUS = {
+    ok: { label: '검수 0건', cls: 'st-done' },
+    issues: { label: '검수 필요', cls: 'st-error' },
+    output: { label: '생성됨 · 검수 전', cls: 'st-review' },
+    sent: { label: '지침 보냄', cls: 'st-planning' },
+    none: { label: '아직', cls: 'st-received' }
+  };
+  var lastCheck = null;
+
+  function copyText(text, okMsg) {
+    if (!text) return;
+    var done = function () { toast(okMsg || '복사했습니다.', 'ok'); };
+    var fail = function () {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); }
+      catch (e) { toast('복사하지 못했습니다. 화면에서 직접 선택해 주세요.', 'err'); }
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fail);
+    } else { fail(); }
+  }
+
+  function morningCardHTML(p) {
+    var st = MO.statusOf(p.id);
+    var meta = MORN_STATUS[st] || MORN_STATUS.none;
+    var out = MO.output(p.id);
+    var chk = MO.checked(p.id);
+    var html = '<div class="card morn-card">';
+    html += '<div class="card-head"><div class="card-title">' + p.icon + ' ' + esc(p.time) + ' · ' + esc(p.title) + '</div>' +
+      '<span class="status-pill ' + meta.cls + '" id="morn-st-' + p.id + '">' + esc(meta.label) + '</span></div>';
+    html += '<p class="desc">' + esc(p.sub) + '</p>';
+    html += '<div class="btn-row">' +
+      '<button class="btn btn-primary btn-sm" type="button" data-act="morn-gen" data-id="' + p.id + '">▶ 지금 생성</button>' +
+      '<button class="btn btn-ghost btn-sm" type="button" data-act="morn-copy" data-id="' + p.id + '">⧉ 지침 복사</button>' +
+      '</div>';
+    html += '<details class="morn-details"><summary>지침 전문 보기</summary><pre class="morn-prompt">' + esc(MO.buildPrompt(p.id)) + '</pre></details>';
+    if (out && out.text) {
+      html += '<div class="morn-out-head"><b>생성 결과</b><span class="muted">' + esc(S.fmtTime(out.at)) + '</span>' +
+        '<button class="text-btn" type="button" data-act="morn-copy-out" data-id="' + p.id + '">결과 복사</button></div>' +
+        '<div class="result-box morn-out">' + esc(out.text.slice(0, 700)) + (out.text.length > 700 ? '\n… (대화에서 전체 보기)' : '') + '</div>';
+    }
+    if (chk) {
+      html += '<div class="fineprint">검수 ' + esc(S.fmtTime(chk.at)) + ' · 문제 ' + chk.issues + '건' +
+        (chk.verses && chk.verses.length ? ' · 구절 ' + esc(chk.verses.join(', ')) : '') + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderMorning() {
+    var root = $('#morningRoot');
+    if (!root || !MO) return;
+    var pr = MO.progress();
+    var list = MO.recentVerseList(30);
+    var html = '<div class="page-head"><div>' +
+      '<button class="text-btn back-link" type="button" data-goto="chat">← 대화로</button>' +
+      '<h1 class="page-title">매일 아침 앞단</h1>' +
+      '<p class="page-sub" id="mornProgress">' + esc(MO.dateLabel()) + ' · 3종 중 ' + pr.done + '종 검수 완료</p>' +
+      '</div><div class="head-actions">' +
+      '<button class="btn btn-ghost btn-sm" type="button" data-act="morn-reset">오늘 초기화</button>' +
+      '</div></div>';
+
+    html += '<div class="notice-card"><b>아침에 여기서 세 번만 누르면 됩니다.</b><br>' +
+      '05:00 10채널 기획·대본 → 05:15 썸네일 카피·제목 → 05:30 음악 영상 기획. ' +
+      'AI가 연결돼 있으면 [▶ 지금 생성]으로 앱 안에서 바로 만들고 결과를 자동 검수합니다. ' +
+      'ChatGPT 예약 작업이 이미 돌고 있다면 그 결과를 아래 「결과 검수」에 붙여넣기만 해도 됩니다.<br>' +
+      (AI.hasKey()
+        ? '<span class="fineprint">지금 생성: ' + esc(AI.label()) + ' 연결됨 · ChatGPT 예약은 <a href="https://chatgpt.com/scheduled" target="_blank" rel="noopener">chatgpt.com/scheduled</a></span>'
+        : '<span class="fineprint">AI 키가 없어 [▶ 지금 생성]은 지침 복사로 바뀝니다. 설정 → AI 연결에서 Gemini 무료 키를 넣으면 앱 안에서 바로 생성합니다.</span>') +
+      '</div>';
+
+    html += '<div class="morn-strip">' + MO.PRESETS.map(function (p) {
+      var st = MO.statusOf(p.id);
+      var meta = MORN_STATUS[st] || MORN_STATUS.none;
+      return '<span class="morn-pill ' + (st === 'ok' ? 'is-ok' : st === 'none' ? '' : 'is-doing') + '">' + p.icon + ' ' + esc(p.time) + ' ' + esc(meta.label) + '</span>';
+    }).join('') + '</div>';
+
+    MO.PRESETS.forEach(function (p) { html += morningCardHTML(p); });
+
+    html += '<div class="card">' +
+      '<div class="card-head"><div class="card-title">📋 결과 검수</div><span class="count" id="mornIssueCount">-</span></div>' +
+      '<p class="desc">ChatGPT나 다른 곳에서 만든 결과를 붙여넣으면 같은 규칙으로 검수합니다. 금지 소재 · 10채널 누락 · 성경 구절 중복 · 장절 한글 발음 · 숫자 발음표기를 자동으로 찾습니다.</p>' +
+      '<div class="field-row"><select class="select" id="mornPick" aria-label="검수할 앞단 작업">' +
+      MO.PRESETS.map(function (p) { return '<option value="' + p.id + '">' + p.icon + ' ' + esc(p.time) + ' ' + esc(p.title) + '</option>'; }).join('') +
+      '</select></div>' +
+      '<textarea id="mornPaste" rows="6" placeholder="생성 결과를 여기에 붙여넣으세요" aria-label="검수할 결과"></textarea>' +
+      '<div class="btn-row" style="margin-top:10px">' +
+      '<button class="btn btn-primary btn-sm" type="button" data-act="morn-check">검수하기</button>' +
+      '<button class="btn btn-ghost btn-sm" type="button" data-act="morn-save">오늘 쓴 구절 저장</button>' +
+      '</div><div id="mornCheckOut"></div></div>';
+
+    html += '<div class="card">' +
+      '<div class="card-head"><div class="card-title">📖 최근 사용 성경 구절</div><span class="count" id="mornVerseCount">' + list.length + '</span></div>' +
+      '<p class="desc">다음 [▶ 지금 생성] 지침에 자동으로 들어가 같은 구절을 피합니다. (최근 30일)</p>' +
+      '<div class="morn-verses" id="mornVerses">' + (list.length
+        ? list.map(function (v) { return '<span class="tag">' + esc(v) + '</span>'; }).join('')
+        : '<span class="muted">아직 기록이 없습니다. 결과를 검수한 뒤 「오늘 쓴 구절 저장」을 누르면 쌓입니다.</span>') + '</div>' +
+      '<div class="btn-row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" type="button" data-act="morn-clear-verses">기록 지우기</button></div>' +
+      '</div>';
+
+    root.innerHTML = html;
+  }
+
+  function refreshMorningStatus() {
+    var pr = MO.progress();
+    var sub = $('#mornProgress');
+    if (sub) sub.textContent = MO.dateLabel() + ' · 3종 중 ' + pr.done + '종 검수 완료';
+    MO.PRESETS.forEach(function (p) {
+      var el = $('#morn-st-' + p.id);
+      if (!el) return;
+      var st = MO.statusOf(p.id);
+      var meta = MORN_STATUS[st] || MORN_STATUS.none;
+      el.className = 'status-pill ' + meta.cls;
+      el.textContent = meta.label;
+    });
+  }
+
+  function refreshVerseBox() {
+    var box = $('#mornVerses');
+    if (!box) return;
+    var list = MO.recentVerseList(30);
+    box.innerHTML = list.length
+      ? list.map(function (v) { return '<span class="tag">' + esc(v) + '</span>'; }).join('')
+      : '<span class="muted">아직 기록이 없습니다.</span>';
+    var c = $('#mornVerseCount');
+    if (c) c.textContent = list.length;
+  }
+
+  function renderCheckResult(res) {
+    var out = $('#mornCheckOut');
+    if (!out) return;
+    var html = '<div class="morn-findings">' + res.items.map(function (it) {
+      var ic = it.level === 'ok' ? '✓' : it.level === 'warn' ? '!' : '✕';
+      return '<div class="morn-finding ' + it.level + '"><b>' + ic + ' ' + esc(it.label) + '</b><span>' + esc(it.detail) + '</span></div>';
+    }).join('') + '</div>' +
+      '<div class="fineprint">' + (res.ok
+        ? '금지 항목 0건입니다. 이 결과로 오늘 앞단을 시작해도 좋습니다.'
+        : '문제 ' + res.issues + '건입니다. 고친 뒤 다시 검수해 주세요.') + '</div>';
+    out.innerHTML = html;
+    var pill = $('#mornIssueCount');
+    if (pill) pill.textContent = res.issues ? res.issues + '건' : '0건';
+  }
+
+  function morningGenerate(id) {
+    var p = MO.preset(id);
+    if (!p) return;
+    var prompt = MO.buildPrompt(id);
+    MO.markSent(id);
+    if (view !== 'chat') switchView('chat');
+    S.addChat('user', p.icon + ' ' + p.title + ' 만들어 줘');
+    renderChat(true);
+
+    if (!AI.hasKey()) {
+      copyText(prompt, '지침을 복사했습니다. ChatGPT에 붙여넣어 주세요.');
+      S.addChat('assistant', 'AI 키가 없어 지침만 복사했습니다.\n\nChatGPT에 붙여넣어 결과를 받은 뒤, 「매일 아침 앞단 → 결과 검수」에 붙여넣으면 같은 규칙으로 검수합니다.\n설정 → AI 연결에서 Gemini 무료 키를 넣으면 이 버튼으로 앱 안에서 바로 생성합니다.',
+        { mode: 'local', card: { type: 'morning' }, chips: [] });
+      renderChat(true);
+      return;
+    }
+
+    busy = true; renderChat(true);
+    AI.generate({ text: prompt, maxTokens: 6000 }).then(function (text) {
+      busy = false;
+      MO.setOutput(id, text);
+      var res = MO.check(id, text);
+      S.addChat('assistant', text, { mode: AI.provider(), card: { type: 'morning' }, chips: [] });
+      renderChat(true);
+      toast(p.title + ' 완료 · ' + (res.ok ? '검수 0건' : '검수 ' + res.issues + '건'), res.ok ? 'ok' : 'err');
+    }).catch(function (err) {
+      busy = false;
+      copyText(prompt, '지침을 복사했습니다.');
+      S.addChat('assistant', '앞단 생성에 실패했습니다 — ' + err.message +
+        '\n\n지침을 복사해 두었습니다. ChatGPT에 붙여넣어 만들거나, 잠시 뒤 다시 눌러 주세요.',
+        { mode: 'local', card: { type: 'morning' }, chips: [] });
+      renderChat(true);
+    });
+  }
+
+  function isMorningRequest(text) {
+    return /(앞단|매일\s*아침|아침\s*준비)/.test(text) && String(text).length <= 60;
   }
 
   /* ---------------- 사이드바 ---------------- */
@@ -1050,6 +1247,14 @@
     S.addChat('user', text);
     renderChat(true);
 
+    if (MO && isMorningRequest(text)) {
+      S.addChat('assistant', '오늘(' + MO.dateLabel() + ') 앞단 3종을 준비해 두었습니다.\n· 05:00 10채널 기획·대본\n· 05:15 썸네일 후킹 카피·제목\n· 05:30 빛든강·Music top2010 음악 영상\n\n아래에서 [▶ 지금 생성]만 누르면 됩니다.',
+        { mode: 'local', card: { type: 'morning' }, chips: [] });
+      renderChat(true);
+      switchView('morning');
+      return;
+    }
+
     if (AI.hasKey() || (window.ChorokiCredits && window.ChorokiCredits.hasHosted())) {
       busy = true;
       renderChat(true);
@@ -1237,6 +1442,50 @@
         return;
       }
       if (a === 'open-shorts') { switchView('shorts'); return; }
+      if (a === 'open-morning') { switchView('morning'); return; }
+      if (a === 'morn-gen') { morningGenerate(act.dataset.id); return; }
+      if (a === 'morn-copy') { copyText(MO.buildPrompt(act.dataset.id), '지침을 복사했습니다. ChatGPT에 붙여넣으세요.'); return; }
+      if (a === 'morn-copy-out') {
+        var mo = MO.output(act.dataset.id);
+        if (mo) copyText(mo.text, '생성 결과를 복사했습니다.');
+        return;
+      }
+      if (a === 'morn-check') {
+        var ta = $('#mornPaste');
+        var pick = $('#mornPick');
+        var body = ta ? ta.value.trim() : '';
+        if (!body) { toast('검수할 결과를 붙여넣어 주세요.', 'err'); if (ta) ta.focus(); return; }
+        lastCheck = MO.check(pick ? pick.value : 'p1', body);
+        renderCheckResult(lastCheck);
+        refreshMorningStatus();
+        return;
+      }
+      if (a === 'morn-save') {
+        if (!lastCheck || !lastCheck.verses.length) { toast('먼저 「검수하기」를 눌러 주세요.', 'err'); return; }
+        var refs = lastCheck.verses.map(function (v) { return v.ref; });
+        MO.commitVerses(refs);
+        refreshVerseBox();
+        toast('오늘 쓴 성경 구절 ' + refs.length + '개를 저장했습니다. 내일은 이 구절을 피합니다.', 'ok');
+        return;
+      }
+      if (a === 'morn-reset') {
+        if (window.confirm('오늘 앞단 기록(생성 결과·검수·진행 표시)을 모두 지울까요?')) {
+          MO.resetToday();
+          lastCheck = null;
+          renderMorning();
+          renderHomeTop();
+          toast('오늘 기록을 지웠습니다.');
+        }
+        return;
+      }
+      if (a === 'morn-clear-verses') {
+        if (window.confirm('최근 사용 성경 구절 기록을 모두 지울까요? 다음 날 중복 방지가 초기화됩니다.')) {
+          MO.clearVerses();
+          refreshVerseBox();
+          toast('구절 기록을 지웠습니다.');
+        }
+        return;
+      }
       if (a === 'open-profile') { switchView('profile'); if (PF) PF.start(); return; }
       if (a === 'open-mail') { googleTab = 'gmail'; switchView('connect'); renderGoogle(); return; }
       if (a === 'open-calendar') { googleTab = 'calendar'; switchView('connect'); renderGoogle(); return; }

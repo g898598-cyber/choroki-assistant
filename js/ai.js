@@ -204,13 +204,13 @@
     return 'Gemini 오류 (' + res.status + ')' + (msg ? ': ' + msg : '');
   }
 
-  function geminiPost(model, body) {
+  function geminiPost(model, body, ms) {
     var url = GEMINI_BASE + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(keyOf('gemini'));
     return fetchWithTimeout(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
-    }, 45000).then(function (r) {
+    }, ms || 45000).then(function (r) {
       if (!r.res.ok) throw new Error(geminiError(r.res, r.body));
       return r.body;
     });
@@ -331,6 +331,95 @@
       if (!raw) throw new Error('Claude가 빈 응답을 보냈습니다.');
       return finish(raw, r.body.usage || {});
     });
+  }
+
+  /* ---------------- 긴 글 생성 (앞단 기획·대본) ---------------- */
+  /* 대화용 ask()는 JSON 한 덩어리(1,400토큰)로 답하므로 10채널 기획처럼
+     긴 결과는 잘립니다. generate()는 JSON 없이 긴 글을 그대로 받습니다. */
+  function rawSystem(extra) {
+    return [
+      '너는 "초록이"라는 이름의 개인 AI 비서다. 사용자가 준 작업 지침을 그대로 따라 완성된 결과만 쓴다.',
+      '지침에 적힌 형식(표·번호·소제목·자막·대본)을 그대로 지키고, 지침에 없는 인사말·서론·맺음말을 덧붙이지 않는다.',
+      '실제로 하지 않은 일을 했다고 쓰지 않는다. 메일 발송·결제·예약·업로드는 이 앱이 실행하지 않는다.',
+      '지침에 이모지 요구가 없으면 이모지를 쓰지 않는다. 같은 말을 반복하지 않는다.',
+      extra || ''
+    ].join('\n');
+  }
+
+  function geminiGenerate(text, maxTokens) {
+    return geminiPost(modelOf('gemini'), {
+      systemInstruction: { parts: [{ text: rawSystem() }] },
+      contents: [{ role: 'user', parts: [{ text: text }] }],
+      generationConfig: { temperature: 0.7, topP: 0.95, maxOutputTokens: maxTokens }
+    }, 120000).then(function (body) {
+      var cand = body.candidates && body.candidates[0];
+      var parts = (cand && cand.content && cand.content.parts) || [];
+      var raw = parts.map(function (p) { return p.text || ''; }).join('').trim();
+      if (!raw) {
+        var reason = body.promptFeedback && body.promptFeedback.blockReason;
+        throw new Error(reason ? '요청이 안전 정책으로 차단되었습니다. (' + reason + ')' : 'Gemini가 빈 응답을 보냈습니다.');
+      }
+      if (cand.finishReason === 'MAX_TOKENS') raw += '\n\n(응답이 길어 끝이 잘렸습니다. 지침을 나누어 다시 실행해 주세요.)';
+      return raw;
+    });
+  }
+
+  function openaiGenerate(text, maxTokens) {
+    return fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + keyOf('openai') },
+      body: JSON.stringify({
+        model: modelOf('openai'),
+        messages: [{ role: 'system', content: rawSystem() }, { role: 'user', content: text }],
+        temperature: 0.7,
+        max_tokens: maxTokens
+      })
+    }, 120000).then(function (r) {
+      if (!r.res.ok) throw new Error(openaiError(r.res, r.body));
+      var ch = r.body.choices && r.body.choices[0];
+      var raw = (ch && ch.message && ch.message.content || '').trim();
+      if (!raw) throw new Error('OpenAI가 빈 응답을 보냈습니다.');
+      if (ch.finish_reason === 'length') raw += '\n\n(응답이 길어 끝이 잘렸습니다. 지침을 나누어 다시 실행해 주세요.)';
+      return raw;
+    });
+  }
+
+  function claudeGenerate(text, maxTokens) {
+    return fetchWithTimeout('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': keyOf('claude'),
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: modelOf('claude'),
+        max_tokens: maxTokens,
+        temperature: 0.7,
+        system: rawSystem(),
+        messages: [{ role: 'user', content: text }]
+      })
+    }, 120000).then(function (r) {
+      if (!r.res.ok) throw new Error(claudeError(r.res, r.body));
+      var parts = Array.isArray(r.body.content) ? r.body.content : [];
+      var raw = parts.map(function (p) { return p.type === 'text' ? p.text || '' : ''; }).join('').trim();
+      if (!raw) throw new Error('Claude가 빈 응답을 보냈습니다.');
+      if (r.body.stop_reason === 'max_tokens') raw += '\n\n(응답이 길어 끝이 잘렸습니다. 지침을 나누어 다시 실행해 주세요.)';
+      return raw;
+    });
+  }
+
+  function generate(opts) {
+    opts = opts || {};
+    var text = String(opts.text || '').trim();
+    if (!text) return Promise.reject(new Error('보낼 지침이 없습니다.'));
+    if (!hasKey()) return Promise.reject(new Error(providerDef().name + ' API 키가 설정되어 있지 않습니다.'));
+    var max = Math.min(Math.max(Number(opts.maxTokens) || 6000, 800), 8000);
+    var p = provider();
+    if (p === 'openai') return openaiGenerate(text, max);
+    if (p === 'claude') return claudeGenerate(text, max);
+    return geminiGenerate(text, max);
   }
 
   /* ---------------- 결과 정리 ---------------- */
@@ -457,6 +546,7 @@
     getModel: function () { return modelOf(); },
     systemPrompt: systemPrompt,
     ask: ask,
+    generate: generate,
     test: test,
     listModels: listModels,
     cleanResult: cleanResult,
