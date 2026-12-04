@@ -483,7 +483,7 @@
   }
 
   function isMorningRequest(text) {
-    return /(앞단|매일\s*아침|아침\s*준비)/.test(text) && String(text).length <= 60;
+    return /(앞단|아침\s*준비)/.test(text) && String(text).length <= 60;
   }
 
   /* ---------------- 사이드바 ---------------- */

@@ -211,7 +211,7 @@
     var d = read();
     var today = todayKey();
     Object.keys(d.days).forEach(function (k) {
-      if (daysBetween(k, today) > 10) delete d.days[k];
+      if (daysBetween(k, today) > 7) delete d.days[k];
     });
     d.verses = d.verses.filter(function (v) { return daysBetween(v.date, today) <= 60; });
   }

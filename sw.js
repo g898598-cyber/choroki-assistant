@@ -16,7 +16,7 @@ const ASSETS = [
   './js/shorts.js?v=332',
   './js/profile.js',
   './js/character.js',
-  './js/ui.js',
+  './js/ui.js?v=340',
   './js/credits.js',
   './js/operations.js',
   './js/morning.js?v=340',
