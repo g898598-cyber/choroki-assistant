@@ -486,6 +486,20 @@
     return /(앞단|아침\s*준비)/.test(text) && String(text).length <= 60;
   }
 
+  /* 하루에 한 번, 새 대화 화면에 오늘 앞단 카드를 띄웁니다. */
+  function morningNudge() {
+    if (!MO) return;
+    if (MO.progress().started > 0) return;
+    if (new Date().getHours() < 4) return;
+    var key = 'choroki.morning.nudged';
+    try { if (localStorage.getItem(key) === MO.todayKey()) return; } catch (e) { /* 저장 불가 */ }
+    try { localStorage.setItem(key, MO.todayKey()); } catch (e) { /* 무시 */ }
+    if (S.state.chat.length) return;   /* 진행 중인 대화에 끼어들지 않음 */
+    S.addChat('assistant', '오늘(' + MO.dateLabel() + ') 앞단 3종이 준비돼 있습니다.\n' +
+      '· 05:00 10채널 기획·대본\n· 05:15 썸네일 후킹 카피·제목\n· 05:30 빛든강·Music top2010 음악 영상\n\n' +
+      '[▶ 지금 생성]만 누르면 됩니다.', { mode: 'local', card: { type: 'morning' }, chips: [] });
+  }
+
   /* ---------------- 사이드바 ---------------- */
   function renderSidebar() {
     var stats = S.taskStats();
@@ -1866,7 +1880,8 @@
       startView = qs.get('view') || '';
     } catch (e) { /* 구형 브라우저 */ }
     if (!startView && location.hash) startView = location.hash.replace('#', '');
-    if (['chat', 'home', 'tasks', 'connect', 'settings', 'shorts', 'profile'].indexOf(startView) === -1) startView = 'chat';
+    if (['chat', 'home', 'morning', 'tasks', 'connect', 'settings', 'shorts', 'profile'].indexOf(startView) === -1) startView = 'chat';
+    morningNudge();
     switchView(startView);
     renderTasks();
     renderConnect();
