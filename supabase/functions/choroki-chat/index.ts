@@ -14,18 +14,29 @@ Deno.serve(async(req)=>{
  if(!userRes.ok)return json({error:'로그인 만료'},401);
  const user=await userRes.json();
  if(!user.id||!user.email_confirmed_at)return json({error:'이메일 인증 필요'},403);
- let text:string;
- try{const body=await req.json();text=typeof body.text==='string'?body.text.trim():''}catch{return json({error:'잘못된 요청'},400)}
+ let text:string; let kind='chat';
+ try{const body=await req.json();text=typeof body.text==='string'?body.text.trim():'';kind=body.kind==='image'?'image':'chat'}catch{return json({error:'잘못된 요청'},400)}
  if(!text||text.length>4000)return json({error:'1~4,000자로 입력하세요.'},400);
+ const imageModel=Deno.env.get('CHOROKI_IMAGE_MODEL')||'';
+ if(kind==='image'&&(!imageModel||Deno.env.get('CHOROKI_IMAGE_ENABLED')!=='true'))return json({error:'이미지 AI 엔진이 아직 활성화되지 않았습니다. 크레딧 차감 없음.'},503);
  const id=crypto.randomUUID();
  const rpc=async(name:string,p:object)=>{const res=await fetch(base+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},body:JSON.stringify(p)});if(!res.ok)throw Error('wallet error');return await res.json()};
  let reserved=false, delivered=false;
  try{
  reserved=await rpc('choroki_reserve',{p_user:user.id,p_id:id});
  if(!reserved)return json({error:'크레딧이 부족합니다. 내일 무료 충전 또는 친구 초대·구매 메뉴를 이용하세요.'},402);
- const ai=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:'너는 초록이 AI 비서다. 한국어로 명료하게 답한다. 실제 실행하지 않은 외부 작업을 완료했다고 말하지 않는다. 민감한 정보를 요구하지 않는다.'}]},contents:[{role:'user',parts:[{text}]}],generationConfig:{maxOutputTokens:1024}}),signal:AbortSignal.timeout(40000)});
+ const payload=kind==='image'?{contents:[{role:'user',parts:[{text}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}}:{systemInstruction:{parts:[{text:'너는 초록이 AI 비서다. 요청받은 결과물 자체를 직접 작성한다. 업무 등록을 요청하지 않았다면 계획이나 접수 안내로 대체하지 않는다. 실제 하지 않은 외부 작업을 완료했다고 말하지 않는다. 한국어로 간결하게 답한다.'}]},contents:[{role:'user',parts:[{text}]}],generationConfig:{maxOutputTokens:4096}};
+ const ai=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(kind==='image'?imageModel:model)+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(kind==='image'?95000:45000)});
  if(!ai.ok)throw Error('AI provider unavailable');
  const result=await ai.json();
+ if(kind==='image'){
+ const p=result.candidates?.flatMap((c:any)=>c.content?.parts||[])?.find((p:any)=>p.inlineData?.data)?.inlineData;
+ if(!p||!/^image\/(png|jpeg|webp)$/.test(p.mimeType)||typeof p.data!=='string'||p.data.length>28000000)throw Error('No image returned');
+ const raw=atob(p.data.slice(0,16));
+ if(!(p.mimeType==='image/png'?raw.charCodeAt(0)===137&&raw.slice(1,4)==='PNG':p.mimeType==='image/jpeg'?raw.charCodeAt(0)===255&&raw.charCodeAt(1)===216:raw.slice(0,4)==='RIFF'&&raw.slice(8,12)==='WEBP'))throw Error('Invalid image');
+ await rpc('choroki_finish',{p_user:user.id,p_id:id,p_ok:true});delivered=true;
+ return json({image:{mimeType:p.mimeType,data:p.data}});
+ }
  const reply=result.candidates?.[0]?.content?.parts?.map((p:{text?:string})=>p.text||'').join('').trim();
  if(!reply)throw Error('Empty reply');
  await rpc('choroki_finish',{p_user:user.id,p_id:id,p_ok:true});delivered=true;
