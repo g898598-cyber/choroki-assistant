@@ -156,6 +156,9 @@
 
   function cardHTML(card) {
     if (!card || !card.type) return '';
+    if (card.type === 'generated-image') {
+      return '<div class="act-card" data-image-id="' + esc(card.id) + '">이미지 불러오는 중…</div>';
+    }
     if (card.type === 'shorts') {
       return cardShell('🎬', '쇼츠 스튜디오', card.note || '이미지 여러 장 → 9:16 세로 영상(.mp4)을 실제로 인코딩합니다.',
         '<button class="act-btn" type="button" data-act="open-shorts">🎬 쇼츠 스튜디오 열기</button>');
@@ -271,7 +274,8 @@
       '</div>';
     }
     el.innerHTML = html;
-    $$('[data-avatar]', el).forEach(function (node) {
+    if (window.ChorokiImages) window.ChorokiImages.render(el);
+    $('[data-avatar]', el).forEach(function (node) {
       CH.mount(node, { halo: node.dataset.avatar === 'big', sparkle: node.dataset.avatar === 'big' });
     });
 
@@ -1267,6 +1271,20 @@
     S.addChat('user', text);
     renderChat(true);
 
+    if (window.ChorokiImages && window.ChorokiImages.isImage(text)) {
+      busy = true; renderChat(true);
+      window.ChorokiImages.generate(text).then(function(result) {
+        busy = false;
+        S.addChat('assistant', result.saved ? '이미지를 만들었습니다.' : '이미지를 만들었습니다. 기기 저장에 실패했으니 파일로 저장하세요.', {mode:'hosted',card:{type:'generated-image',id:result.id},chips:[]});
+        renderChat(true);
+      }).catch(function(err) {
+        busy = false;
+        S.addChat('assistant', err.message || '이미지 생성 실패.', {mode:'local',chips:[]});
+        renderChat(true);
+      });
+      return;
+    }
+
     if (MO && isMorningRequest(text)) {
       S.addChat('assistant', '오늘(' + MO.dateLabel() + ') 앞단 3종을 준비해 두었습니다.\n· 05:00 10채널 기획·대본\n· 05:15 썸네일 후킹 카피·제목\n· 05:30 빛든강·Music top2010 음악 영상\n\n아래에서 [▶ 지금 생성]만 누르면 됩니다.',
         { mode: 'local', card: { type: 'morning' }, chips: [] });
@@ -1278,10 +1296,10 @@
     if (AI.hasKey() || (window.ChorokiCredits && window.ChorokiCredits.hasHosted())) {
       busy = true;
       renderChat(true);
-      AI.ask({ text: text }).then(function (res) {
+      (window.ChorokiCredits ? window.ChorokiCredits.ask({ text: text }) : AI.ask({ text: text })).then(function (res) {
         busy = false;
         var added = { tasks: 0, events: 0, memories: 0 };
-        res.tasks.forEach(function (t) {
+        (/^(업무|작업|할\s*일)\s*(등록|추가|:|：)/.test(text) ? res.tasks : []).forEach(function (t) {
           S.addTask({ title: t.title, module: t.module, priority: t.priority, steps: t.steps, source: AI.providerDef().name });
           added.tasks++;
         });
@@ -1299,7 +1317,7 @@
         if (!card && added.events) card = { type: 'agenda' };
         S.addChat('assistant', reply, {
           mode: res.provider || AI.provider(),
-          chips: extra.length ? ['업무 보여줘', '오늘 일정 보여줘'] : ['도움말'],
+          chips: extra.length ? ['업무 보여줘', '오늘 일정 보여줘'] : [],
           card: card
         });
         if (S.state.settings.tts) SP.speak(res.reply || '처리했습니다.');
@@ -1312,8 +1330,7 @@
         }
         var res = null;
         try { res = NLU.handleLocal(text); } catch (e) { res = { reply: '처리에 실패했습니다. 다시 시도해 주세요.', chips: [] }; }
-        var msg = 'AI 호출에 실패했습니다 — ' + err.message +
-          '\n대신 로컬 규칙으로 처리했습니다.\n\n' + res.reply;
+        var msg = 'AI 실행 실패: ' + err.message;
         S.addChat('assistant', msg, { mode: 'local', chips: res.chips || [], card: res.card || intent });
         if (res.action && res.action.goto) switchView(res.action.goto);
         if (S.state.settings.tts) SP.speak(res.reply);
