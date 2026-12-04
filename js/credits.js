@@ -120,6 +120,11 @@ function init(){
  window.addEventListener('storage',e=>{if(e.key===key)paint()});
  setInterval(()=>{if(!authOK())paint()},60000);
 }
-window.ChorokiCredits={ask,hasHosted:authOK,refresh};
+async function image(opts){
+ if(!authOK())throw Error('이미지 AI 서버 미연결. 크레딧 차감 없음.');
+ const t=await token();
+ try{return await request('/functions/v1/choroki-chat',{text:opts.text,kind:'image'},t)}finally{refresh().catch(e=>status(e.message))}
+}
+window.ChorokiCredits={ask,image,hasHosted:authOK,refresh};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
