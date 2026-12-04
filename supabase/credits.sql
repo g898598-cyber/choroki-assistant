@@ -73,9 +73,9 @@ language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); a int; c int; o public.choroki_orders;
 begin
  perform public.choroki_refresh(u);
- case p_pack when 'starter' then a:=4900;c:=300; when 'plus' then a:=9900;c:=800; when 'pro' then a:=19900;c:=2000; else raise exception 'Invalid pack'; end case;
+ case p_pack when 'starter' then a:=3920;c:=300; when 'plus' then a:=7920;c:=800; when 'pro' then a:=15920;c:=2000; else raise exception 'Invalid pack'; end case;
  perform pg_advisory_xact_lock(hashtext(u::text));
- select * into o from public.choroki_orders where user_id=u and pack=p_pack and status='pending' and created_at>now()-interval '1 day' order by created_at desc limit 1;
+ select * into o from public.choroki_orders where user_id=u and pack=p_pack and amount_krw=a and credits=c and status='pending' and created_at>now()-interval '1 day' order by created_at desc limit 1;
  if o.id is null then insert into public.choroki_orders(user_id,pack,amount_krw,credits) values(u,p_pack,a,c) returning * into o; end if;
  return to_jsonb(o);
 end $$;
