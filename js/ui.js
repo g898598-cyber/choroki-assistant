@@ -139,7 +139,7 @@
     var evs = S.eventsOn(S.todayStr());
     var rows;
     if (!evs.length) {
-      rows = '<div class="act-empty">오늘 등록된 일정이 없습니다. 아래에 바로 추가해 보세요.</div>';
+      rows = '<div class="act-empty">이 앱에 저장된 오늘 일정이 없어요. 아래에서 추가할 수 있어요.</div>';
     } else {
       rows = '<div class="act-list">' + evs.map(function (e) {
         return '<div class="act-row' + (e.done ? ' is-done' : '') + '">' +
@@ -187,7 +187,7 @@
         '<button class="act-btn" type="button" data-act="open-profile">🧠 1분 성향 진단 시작</button>');
     }
     if (card.type === 'agenda') {
-      return cardShell('📅', '오늘 일정', '체크하거나 바로 추가할 수 있습니다.', '', agendaBody());
+      return cardShell('📅', '이 앱에 저장된 오늘 일정', '구글 달력과는 별도로 관리돼요.', '', agendaBody());
     }
     if (card.type === 'tasks') {
       var st = S.taskStats();
@@ -1297,6 +1297,44 @@
     }
   }
 
+  var koreaClock = new Intl.DateTimeFormat('en-GB', {
+    timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  });
+  var koreaDay = new Intl.DateTimeFormat('sv-SE', {
+    timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'
+  });
+
+  function labelGoogleEvent(e, day) {
+    if (e.allDay) return '종일 · ' + e.title;
+    var start = new Date(e.start);
+    if (!Number.isFinite(start.getTime())) return '시간 확인 필요 · ' + e.title;
+    var beforeToday = koreaDay.format(start) < day;
+    var end = new Date(e.end);
+    var finish = Number.isFinite(end.getTime()) && koreaDay.format(end) === day ? '~' + koreaClock.format(end) : '';
+    return (beforeToday ? '이전부터 계속' : koreaClock.format(start)) + finish + ' · ' + e.title;
+  }
+
+  async function showTodayAgenda() {
+    if (!GO.isConnected()) {
+      replyHere('구글 달력이 연결되지 않았어요. 아래에 이 앱에 저장된 일정만 보여드려요.', {
+        card:{type:'agenda'}, chips:['구글 달력 연결 열어줘']
+      });
+      return;
+    }
+    busy = true; busyLabel = '구글 달력의 오늘 일정을 확인하는 중이에요…'; renderChat(true);
+    try {
+      var day = await GO.calendarDay();
+      busy = false; busyLabel = '';
+      var g = day.events.length ? day.events.map(function (e) { return labelGoogleEvent(e,day.date); }).join('\n') : '기본 구글 달력에 오늘 일정이 없어요.';
+      replyHere('기본 구글 달력 · 오늘 (한국 시간)\n' + g,{card:{type:'agenda'}});
+    } catch (err) {
+      busy = false; busyLabel = '';
+      replyHere('구글 달력을 확인하지 못했어요. 아래에는 이 앱 일정만 보여드려요.', {
+        card:{type:'agenda'},chips:GO.isConnected()?['오늘 일정 다시 확인']:['구글 달력 연결 열어줘']
+      });
+    }
+  }
+
   async function sendMessage(raw) {
     var text = String(raw || '').trim();
     if (!text) return;
@@ -1339,7 +1377,17 @@
       return;
     }
 
-    if (explicitLocal || /^(오늘|내일)\s*일정|^(메일\s*확인|업무\s*(현황|보여줘))$/.test(text)) {
+    if (/^(?:구글\s*(?:달력|캘린더)\s*(?:의|에서)?\s*)?오늘(?:의)?\s*일정(?:[을이은]?)(?:\s*(?:다시\s*)?(?:알려|확인|보기|보여|정리|조회|뭐|봐|있|어때).*)?$/.test(text)) {
+      await showTodayAgenda();
+      return;
+    }
+    if (/^구글\s*달력\s*연결\s*열어줘$/.test(text)) {
+      replyHere('연결 화면을 열었어요. “Google로 연결”을 눌러 주세요.');
+      googleTab = 'calendar';
+      switchView('connect');
+      return;
+    }
+    if (explicitLocal || /^내일\s*일정|^(메일\s*확인|업무\s*(현황|보여줘))$/.test(text)) {
       if (/^내일\s*일정/.test(text)) {
         var date = NLU.extractDateTime('내일').date;
         var events = S.eventsOn(date);

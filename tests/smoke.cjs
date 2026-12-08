@@ -1,24 +1,10 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const { execFileSync } = require('node:child_process');
 const base = process.env.APP_URL || 'http://127.0.0.1:8769/';
 async function main() {
  const browser = await chromium.launch({ executablePath:process.env.CHROME_BIN || undefined, args:['--no-sandbox'] });
  try {
   const opts = { viewport:{width:360,height:800}, isMobile:true, hasTouch:true, timezoneId:'Asia/Seoul', serviceWorkers:'block' };
-  if (process.env.COMPARE_BEFORE) {
-   const before = await browser.newPage(opts);
-   const errors = [];
-   before.on('pageerror',e=>errors.push(e.message));
-   await before.route('**/js/ui.js?v=345',route=>route.fulfill({contentType:'application/javascript',body:execFileSync('git',['show','HEAD:js/ui.js'],{encoding:'utf8'})}));
-   await before.goto(base);
-   await before.locator('#chatInput').fill('오늘 일정 보여줘');
-   await before.locator('#chatSend').click();
-   assert(errors.some(e=>e.includes('forEach')));
-   assert.equal(await before.getByText('오늘 등록된 일정이 없습니다.',{exact:false}).count(),0);
-   await before.close();
-   console.log('Expected old failure reproduced');
-  }
   const page = await browser.newPage(opts);
   page.setDefaultTimeout(6500);
   const errors=[];
@@ -27,7 +13,9 @@ async function main() {
   await page.goto(base);
   await page.waitForFunction(()=>!!window.ChorokiUI);
   await page.getByRole('button',{name:'오늘 일정 보기',exact:true}).tap();
-  await page.locator('.msg.assistant').last().getByText('오늘 등록된 일정이 없습니다.',{exact:false}).first().waitFor();
+  await page.locator('.msg.assistant').last().getByText('구글 달력이 연결되지 않았어요.',{exact:false}).waitFor();
+  await page.locator('.msg.assistant').last().getByText('이 앱에 저장된 오늘 일정이 없어요.',{exact:false}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'구글 달력 연결 열어줘',exact:true}).count(),1);
   const send = async q=>{
    await page.locator('#chatInput').fill(q);
    await page.getByRole('button',{name:'보내기',exact:true}).tap();
@@ -62,6 +50,46 @@ async function main() {
   assert.deepEqual(posted[0].recurrence,['RRULE:FREQ=WEEKLY;BYDAY=TU,TH']);
   assert.deepEqual(posted[0].reminders,{useDefault:false,overrides:[{method:'popup',minutes:0}]});
   assert.equal(await page.getByRole('button',{name:'구글 달력에 저장',exact:true}).count(),0);
+  let calendarScenario='ok';
+  let calendarQueries=[];
+  await page.route('https://www.googleapis.com/calendar/v3/calendars/primary/events?**', async route=>{
+    const req=route.request();
+    const url=new URL(req.url());
+    const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization','Access-Control-Allow-Methods':'GET,OPTIONS'};
+    if (req.method()==='OPTIONS') return route.fulfill({headers:cors});
+    assert.equal(req.method(),'GET');
+    calendarQueries.push(url.searchParams);
+    if (calendarScenario==='error') return route.fulfill({status:500,json:{error:{}},headers:cors});
+    if (calendarScenario==='empty') return route.fulfill({json:{items:[]},headers:cors});
+    const payload = url.searchParams.has('pageToken') ? {items:[
+      {id:'lesson',summary:'수학 과외',start:{dateTime:'2026-12-08T16:30:00+09:00'},end:{dateTime:'2026-12-08T18:30:00+09:00'}},
+      {id:'cancelled',status:'cancelled',summary:'취소된 약속',start:{date:'2026-12-08'}}
+    ]} : {nextPageToken:'page2',items:[
+      {id:'all-day',summary:'종일 업무',start:{date:'2026-12-08'},end:{date:'2026-12-09'}},
+      {id:'past',summary:'오전 병원',start:{dateTime:'2026-12-08T08:00:00+09:00'},end:{dateTime:'2026-12-08T08:30:00+09:00'}}
+    ]};
+    return route.fulfill({json:payload,headers:cors});
+  });
+  let answer=await send('오늘 일정 보여줘');
+  await answer.getByText('16:30~18:30 · 수학 과외',{exact:false}).waitFor();
+  assert.equal(await answer.getByText('수학 과외',{exact:false}).count(),1);
+  assert.equal(await answer.getByText('08:00~08:30 · 오전 병원',{exact:false}).count(),1);
+  assert.equal(await answer.getByText('종일 · 종일 업무',{exact:false}).count(),1);
+  assert.equal(await answer.getByText('취소된 약속',{exact:false}).count(),0);
+  assert.equal(calendarQueries.length,2);
+  assert.equal(calendarQueries[0].get('timeMin'),'2026-12-08T00:00:00+09:00');
+  assert.equal(calendarQueries[0].get('timeMax'),'2026-12-09T00:00:00+09:00');
+  assert.equal(calendarQueries[0].get('singleEvents'),'true');
+  assert.equal(calendarQueries[1].get('pageToken'),'page2');
+  calendarScenario='error';
+  answer=await send('오늘 일정 보여줘');
+  await answer.getByText('구글 달력을 확인하지 못했어요.',{exact:false}).waitFor();
+  assert.equal(await answer.getByText('기본 구글 달력에 오늘 일정이 없어요.',{exact:false}).count(),0);
+  calendarScenario='empty';
+  await answer.getByRole('button',{name:'오늘 일정 다시 확인',exact:true}).tap();
+  await page.locator('.msg.assistant').last().getByText('기본 구글 달력에 오늘 일정이 없어요.',{exact:false}).waitFor();
+  console.log('Full Korea day, past/recurring/all-day events, pagination, empty vs error, read-only retry passed');
+
   await (await send('그림 만들어 줘: 밝은 교회')).getByText('생성하지 않았어요',{exact:false}).waitFor();
   const imageRequests=[];
   await page.route('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent',async route=>{

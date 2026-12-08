@@ -240,6 +240,7 @@
     var tok = needToken();
     var headers = Object.assign({ Authorization: 'Bearer ' + tok }, opts.headers || {});
     var init = { method: method, headers: headers };
+    if (opts.signal) init.signal = opts.signal;
     if (opts.body !== undefined) {
       if (typeof opts.body === 'string' || opts.body instanceof Blob) init.body = opts.body;
       else init.body = JSON.stringify(opts.body);
@@ -311,6 +312,44 @@
         };
       });
     });
+  }
+
+  var calendarDateInSeoul = new Intl.DateTimeFormat('sv-SE', {
+    timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit'
+  });
+
+  async function calendarDay(date) {
+    var day = date || calendarDateInSeoul.format(new Date());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw Error('날짜 형식이 올바르지 않습니다.');
+    var utcDate = new Date(day + 'T00:00:00Z');
+    if (!Number.isFinite(utcDate.getTime()) || utcDate.toISOString().slice(0,10) !== day) throw Error('날짜가 올바르지 않습니다.');
+    var nextDay = new Date(utcDate.getTime() + 86400000).toISOString().slice(0,10);
+    var params = new URLSearchParams({
+      timeMin:day + 'T00:00:00+09:00', timeMax:nextDay + 'T00:00:00+09:00',
+      timeZone:'Asia/Seoul', singleEvents:'true', orderBy:'startTime', showDeleted:'false',
+      maxResults:'200', fields:'nextPageToken,items(id,summary,start,end,status,htmlLink)'
+    });
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 12000);
+    var events = [], ids = new Set(), pages = new Set();
+    try {
+      do {
+        var body = await api('GET','https://www.googleapis.com/calendar/v3/calendars/primary/events?' + params,{signal:controller.signal});
+        if (!body || typeof body !== 'object' || (body.items != null && !Array.isArray(body.items)) || 'raw' in body) throw Error('달력 응답이 올바르지 않습니다.');
+        (body.items || []).forEach(function (e) {
+          if (!e || !e.id || ids.has(e.id) || !e.start || e.status === 'cancelled') return;
+          ids.add(e.id);
+          events.push({id:e.id,title:e.summary || '(제목 없음)',start:e.start.dateTime || e.start.date || '',
+            end:e.end && (e.end.dateTime || e.end.date) || '',allDay:!e.start.dateTime,htmlLink:e.htmlLink || ''});
+        });
+        if (!body.nextPageToken) return {date:day,events:events};
+        if (pages.has(body.nextPageToken) || pages.size >= 19) throw Error('일정 목록 전체를 받지 못했습니다.');
+        pages.add(body.nextPageToken);
+        params.set('pageToken',body.nextPageToken);
+      } while (true);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function calendarAddEvent(opts) {
@@ -458,6 +497,7 @@
     setupSteps: setupSteps,
     gmailList: gmailList,
     calendarUpcoming: calendarUpcoming,
+    calendarDay: calendarDay,
     calendarAddEvent: calendarAddEvent,
     youtubeUpload: youtubeUploadXHR,
     bloggerBlogs: bloggerBlogs,
