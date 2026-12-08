@@ -130,12 +130,11 @@
     options = options || {};
     if (ctrl) options.signal = ctrl.signal;
     return fetch(url, options).then(function (res) {
-      clearTimeout(timer);
       return res.text().then(function (txt) {
         var body = {};
         try { body = txt ? JSON.parse(txt) : {}; } catch (e) { body = { raw: txt }; }
         return { res: res, body: body };
-      });
+      }).finally(function(){ clearTimeout(timer); });
     }, function (err) {
       clearTimeout(timer);
       if (err && err.name === 'AbortError') throw new Error('응답이 너무 늦습니다. 네트워크나 제공자 상태를 확인해 주세요.');
@@ -230,7 +229,7 @@
       generationConfig: {
         temperature: 0.65,
         topP: 0.9,
-        maxOutputTokens: 1400,
+        maxOutputTokens: 8192,
         responseMimeType: 'application/json'
       }
     }).then(function (body) {
@@ -273,7 +272,7 @@
         model: modelOf('openai'),
         messages: messages,
         temperature: 0.6,
-        max_tokens: 1400,
+        max_tokens: 4096,
         response_format: { type: 'json_object' }
       })
     }, 45000).then(function (r) {
@@ -319,7 +318,7 @@
       },
       body: JSON.stringify({
         model: modelOf('claude'),
-        max_tokens: 1500,
+        max_tokens: 4096,
         temperature: 0.6,
         system: systemPrompt(),
         messages: messages
