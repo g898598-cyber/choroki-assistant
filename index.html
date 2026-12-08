@@ -10,7 +10,7 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/shell.css?v=345">
 </head>
 <body>
 
@@ -111,7 +111,7 @@
       <!-- ============ 대화 = 홈 ============ -->
       <section class="view view-chat" id="view-chat" data-view="chat" aria-label="대화">
         <!-- 홈 상단 컴팩트: 업무 현황 1줄 + 바로가기 칩 1줄 -->
-        <div class="home-top">
+        <div class="home-top" hidden>
           <button class="mini-status" id="homeStatus" type="button" data-goto="tasks" aria-label="업무 현황 열기">
             <span class="ms-item"><b id="msRunning">0</b>진행중</span>
             <span class="ms-dot" aria-hidden="true"></span>
@@ -123,7 +123,7 @@
           <button type="button" id="credit-home" class="mini-link" data-goto="connect" style="align-self:flex-start">체험 크레딧 30</button>
 <div class="mini-links" id="homeLinks"></div>
         </div>
-        <div class="chat-scroll" id="chatScroll"></div>
+        <div class="chat-scroll" id="chatScroll" role="log" aria-live="polite" aria-relevant="additions"></div>
 
         <div class="composer-wrap">
           <div class="home-chips" id="homeChips"></div>
@@ -131,12 +131,12 @@
             <button type="button" class="comp-btn attach" id="attachBtn" aria-label="첨부·빠른 도구" aria-expanded="false" title="첨부·빠른 도구">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </button>
-            <textarea id="chatInput" rows="1" placeholder="무엇이든 물어보세요" aria-label="메시지 입력"></textarea>
+            <textarea id="chatInput" rows="1" placeholder="할 일을 적어 주세요" aria-label="메시지 입력"></textarea>
             <button type="button" class="comp-btn" id="chatMic" aria-label="음성 입력" title="음성 입력">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+              말하기
             </button>
             <button type="submit" class="send-btn" id="chatSend" aria-label="보내기">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+              보내기
             </button>
           </form>
 
@@ -160,7 +160,7 @@
             </button>
           </div>
 
-          <p class="composer-note" id="composerNote">자유 AI 대화·이미지 생성은 설정에서 AI 연결 필요</p>
+          <p class="composer-note" id="composerNote" role="status">자유 AI 대화·이미지 생성은 설정에서 AI 연결 필요</p>
         </div>
       </section>
 
@@ -654,16 +654,17 @@
 <script src="js/store.js"></script>
 <script src="js/speech.js"></script>
 <script src="js/nlu.js?v=344"></script>
-<script src="js/ai.js?v=344"></script>
-<script src="js/google.js"></script>
+<script src="js/ai.js?v=345"></script>
+<script src="js/google.js?v=345"></script>
+<script src="js/requests.js?v=345"></script>
 <script src="js/shorts.js?v=332"></script>
 <script src="js/profile.js"></script>
 <script src="js/character.js"></script>
 <script src="js/credits.js?v=344"></script>
 <script src="js/operations.js"></script>
 <script src="js/morning.js?v=340"></script>
-<script src="js/images.js?v=344"></script>
-<script src="js/ui.js?v=344"></script>
+<script src="js/images.js?v=345"></script>
+<script src="js/ui.js?v=345"></script>
 <script>
 (function(){
 const form=document.getElementById('work-fit-form'), root=document.getElementById('work-fit-questions'), out=document.getElementById('work-fit-result');

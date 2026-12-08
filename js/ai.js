@@ -22,8 +22,8 @@
       title: 'Gemini (무료 추천)',
       keyField: 'geminiKey',
       modelField: 'geminiModel',
-      defaultModel: 'gemini-2.5-flash',
-      models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
+      defaultModel: 'gemini-3.5-flash-lite',
+      models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'],
       keyHint: 'AIza… 로 시작하는 키',
       keyPattern: /^AIza[0-9A-Za-z_\-]{20,}$/,
       docs: 'https://aistudio.google.com/apikey',
@@ -74,7 +74,9 @@
   }
   function modelOf(p) {
     var def = providerDef(p);
-    return S.state.settings[def.modelField] || def.defaultModel;
+    var saved = S.state.settings[def.modelField];
+    if (def.key === 'gemini' && /^gemini-(?:2\.0-flash(?:-lite)?(?:-001)?|2\.5-flash|2\.5-flash-preview-09-2025)$/.test(saved || '')) return def.defaultModel;
+    return saved || def.defaultModel;
   }
   function hasKey(p) { return !!keyOf(p); }
   function available() {
@@ -113,6 +115,7 @@
       lines.push('사용자에 대해 알고 있는 것:');
       mems.forEach(function (m) { lines.push('- ' + m.text); });
     }
+    lines.push('외부 서비스가 실제로 실행되었는지 확인할 수 없다. 등록·발송·결제·게시·삭제 또는 이미지 생성이 완료됐다고 말하지 말고, 할 수 있다면 초안을 제공한다.');
     lines.push('출력은 아래 JSON 하나만. 다른 텍스트나 설명, 코드블록 표시 금지.');
     lines.push('{"reply":"사용자에게 보여줄 답변","tasks":[{"title":"업무 제목","module":"general","priority":"보통","steps":["단계1","단계2"]}],"memories":["기억할 사실"],"events":[{"date":"YYYY-MM-DD","time":"HH:MM","title":"일정"}]}');
     return lines.join('\n');

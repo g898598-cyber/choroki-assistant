@@ -422,3 +422,22 @@ main#views{position:relative;flex:1 1 auto;min-height:0}
 @media (max-width:999px){
   #chatInput{font-size:16px}
 }
+
+/* Simple conversation home: text labels and generous touch targets. */
+#views #view-chat > .home-top[hidden]{display:none!important}
+.chat-empty .ce-art{margin-bottom:6px}
+.chat-empty h1{font-size:clamp(23px,6vw,30px)}
+.chat-empty p{font-size:17px;color:#304b3d;max-width:360px}
+#homeChips:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:4px 0 8px}
+#homeChips .chip{white-space:normal;font-size:16px;min-height:48px;text-align:center;border:1px solid #b3d0bf;background:#f3faf5;color:#174733}
+.composer button{flex:none;min-height:46px}
+.composer #chatMic,.composer #chatSend{width:auto;padding:0 10px;font:700 15px/1 system-ui,sans-serif;white-space:nowrap;border-radius:13px}
+.composer #chatMic{border:1px solid #b3d0bf;color:#174733}
+.composer #chatSend:disabled{opacity:.55}
+.composer #chatInput{min-width:0;font-size:17px;color:#122d20}
+.composer #chatInput::placeholder{color:#52675a}
+#composerNote{font-size:14px;color:#3e5a4c;line-height:1.4}
+.chat-scroll .bubble{font-size:17px;line-height:1.6;overflow-wrap:anywhere}
+.chat-scroll .act-btn,.chat-scroll .msg-chip{min-height:44px;font-size:15px;white-space:normal}
+:where(.composer,.chat-scroll,.home-chips) :focus-visible{outline:3px solid #14532d;outline-offset:2px}
+@media(max-width:380px){.composer{gap:4px}.composer #chatMic,.composer #chatSend{padding:0 7px}.composer #chatInput{font-size:16px}}

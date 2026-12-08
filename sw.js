@@ -1,24 +1,25 @@
 /* 초록이 CHOROKI — Service Worker
    네트워크 우선, 오프라인이면 마지막으로 받은 화면을 보여 줍니다.
    새 버전은 캐시 이름을 올리면 자동 교체됩니다. */
-const CACHE = 'choroki-v3.4.4';
+const CACHE = 'choroki-v3.4.5';
 const ASSETS = [
   './',
   './index.html',
   './css/app.css',
-  './css/shell.css',
+  './css/shell.css?v=345',
   './js/data.js',
   './js/store.js',
   './js/speech.js',
   './js/nlu.js?v=344',
-  './js/ai.js?v=344',
-  './js/google.js',
+  './js/ai.js?v=345',
+  './js/google.js?v=345',
+  './js/requests.js?v=345',
   './js/shorts.js?v=332',
   './js/profile.js',
   './js/character.js',
-  './js/ui.js?v=344',
+  './js/ui.js?v=345',
   './js/credits.js?v=344',
-  './js/images.js?v=344',
+  './js/images.js?v=345',
   './js/operations.js',
   './js/morning.js?v=340',
   './manifest.json',

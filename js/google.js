@@ -318,22 +318,20 @@
     if (!opts.title) return Promise.reject(new Error('일정 제목이 없습니다.'));
     var tz = 'Asia/Seoul';
     var body = { summary: opts.title, description: opts.description || '' };
+    if (opts.id && /^[0-9a-f]{32}$/.test(opts.id)) body.id = opts.id;
+    if (/^RRULE:FREQ=(?:DAILY|WEEKLY;BYDAY=(?:SU|MO|TU|WE|TH|FR|SA)(?:,(?:SU|MO|TU|WE|TH|FR|SA))*)$/.test(opts.recurrence || '')) body.recurrence = [opts.recurrence];
+    if (opts.red === true) body.colorId = '11';
+    if (opts.alarm === true) body.reminders = { useDefault:false, overrides:[{method:'popup',minutes:0}] };
     if (opts.time) {
       var start = opts.date + 'T' + opts.time + ':00';
       var mins = opts.durationMin || 60;
-      var sd = new Date(start);
-      var ed = new Date(sd.getTime() + mins * 60000);
+      var ed = new Date(new Date(start + 'Z').getTime() + mins * 60000);
       body.start = { dateTime: start, timeZone: tz };
-      body.end = {
-        dateTime: ed.getFullYear() + '-' + pad(ed.getMonth() + 1) + '-' + pad(ed.getDate()) +
-          'T' + pad(ed.getHours()) + ':' + pad(ed.getMinutes()) + ':00',
-        timeZone: tz
-      };
+      body.end = { dateTime: ed.toISOString().slice(0,19), timeZone: tz };
     } else {
-      var d = new Date(opts.date + 'T00:00:00');
-      var next = new Date(d.getTime() + 86400000);
+      var d = new Date(opts.date + 'T00:00:00Z');
       body.start = { date: opts.date };
-      body.end = { date: next.getFullYear() + '-' + pad(next.getMonth() + 1) + '-' + pad(next.getDate()) };
+      body.end = { date: new Date(d.getTime() + 86400000).toISOString().slice(0,10) };
     }
     return api('POST', 'https://www.googleapis.com/calendar/v3/calendars/primary/events', {
       headers: { 'Content-Type': 'application/json' },

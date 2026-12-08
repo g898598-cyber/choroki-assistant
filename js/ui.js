@@ -26,6 +26,7 @@
   var sheetSig = '';
   var editingInstr = null;
   var busy = false;
+  var busyLabel = '';
   var toastTimer = null;
   var googleTab = 'gmail';
   var gmailCache = [];
@@ -86,7 +87,7 @@
     setDrawer(false);
     if (name === 'chat') {
       renderChat(true);
-      setTimeout(function () { var inp = $('#chatInput'); if (inp) inp.focus(); }, 90);
+      // Do not open the on-screen keyboard until the person taps the input.
     }
     if (name === 'settings') renderSettings();
     if (name === 'morning') renderMorning();
@@ -100,13 +101,18 @@
   }
 
   /* ---------------- 대화 (홈) ---------------- */
-  var PROMPTS = ['쇼츠 만들어 줘', '내 AI 성향 진단해 줘', '오늘 일정 정리해 줘'];
+  var PROMPTS = [
+    { label:'오늘 일정 보기', act:'chip', text:'오늘 일정 보여줘' },
+    { label:'일정 넣기', act:'fill-chat', text:'내일 오후 3시 ' },
+    { label:'메일 확인', act:'chip', text:'메일 확인' },
+    { label:'그림 만들기', act:'fill-chat', text:'그림 만들어 줘: ' }
+  ];
 
   function renderPrompts() {
     var box = $('#homeChips');
     if (!box) return;
     box.innerHTML = PROMPTS.map(function (c) {
-      return '<button class="chip" type="button" data-act="chip" data-text="' + esc(c) + '">' + esc(c) + '</button>';
+      return '<button class="chip" type="button" data-act="' + c.act + '" data-text="' + esc(c.text) + '">' + esc(c.label) + '</button>';
     }).join('');
   }
 
@@ -114,7 +120,7 @@
     return '<div class="chat-empty">' +
       '<div class="ce-art" data-avatar="big" aria-hidden="true"></div>' +
       '<h1>무엇을 도와드릴까요?</h1>' +
-      '<p>일정·업무·쇼츠·성향 진단까지 <b>말로 시키면</b> 대화 안에서 바로 처리합니다.</p>' +
+      '<p>아래 버튼을 누르거나, 할 일을 적어서 보내세요.</p>' +
     '</div>';
   }
 
@@ -156,6 +162,19 @@
 
   function cardHTML(card) {
     if (!card || !card.type) return '';
+    if (card.type === 'calendar-draft') {
+      var draft = card.draft;
+      if (!draft || !draft.id) return '';
+      var done = S.state.chat.some(function (m) { return m.card && m.card.type === 'calendar-saved' && m.card.id === draft.id; });
+      var newest = S.state.chat.slice().reverse().find(function (m){ return m.card && m.card.type === 'calendar-draft' && m.card.draft.id === draft.id; });
+      if (newest && newest.card !== card) return '';
+      return cardShell('📅', '구글 달력에 넣기', done ? '이미 저장했어요.' : '확인 버튼을 누르기 전에는 저장되지 않아요.',
+        done ? '' : '<button class="act-btn" type="button" data-act="save-calendar-draft" data-id="' + esc(draft.id) + '">구글 달력에 저장</button>');
+    }
+    if (card.type === 'calendar-saved' && /^https:\/\/(?:www\.google\.com\/calendar\/|calendar\.google\.com\/)/i.test(card.url || '')) {
+      return cardShell('📅', '구글 달력에 저장됨', '저장한 일정을 확인할 수 있어요.',
+        '<a class="act-btn" href="' + esc(card.url) + '" target="_blank" rel="noopener">일정 열기</a>');
+    }
     if (card.type === 'generated-image') {
       return '<div class="act-card" data-image-id="' + esc(card.id) + '">이미지 불러오는 중…</div>';
     }
@@ -211,7 +230,7 @@
   function bubble(m) {
     var mode = '';
     if (m.role === 'assistant') {
-      var label = m.mode === 'local' ? '로컬 규칙' : (AI.PROVIDERS[m.mode] ? AI.PROVIDERS[m.mode].name : '초록이');
+      var label = m.mode === 'local' ? '초록이' : (AI.PROVIDERS[m.mode] ? AI.PROVIDERS[m.mode].name : '초록이');
       mode = '<span class="msg-mode">' + esc(label) + '</span>';
     }
     var chips = '';
@@ -270,25 +289,28 @@
     if (busy) {
       html += '<div class="msg assistant">' +
         '<div class="msg-avatar" data-avatar="1" aria-hidden="true"></div>' +
-        '<div class="msg-body"><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div></div>' +
+        '<div class="msg-body"><div class="bubble">' + esc(busyLabel || '요청을 처리하는 중이에요…') + '</div></div>' +
       '</div>';
     }
     el.innerHTML = html;
     if (window.ChorokiImages) window.ChorokiImages.render(el);
-    $('[data-avatar]', el).forEach(function (node) {
+    $$('[data-avatar]', el).forEach(function (node) {
       CH.mount(node, { halo: node.dataset.avatar === 'big', sparkle: node.dataset.avatar === 'big' });
     });
 
     renderHomeTop();
+    var send = $('#chatSend');
+    if (send) send.disabled = busy;
 
     var chips = $('#homeChips');
-    if (chips) chips.hidden = msgs.length > 0;
+    if (chips) chips.hidden = msgs.some(function (m) { return m.role === 'user'; });
 
     var note = $('#composerNote');
     if (note) {
-      note.innerHTML = AI.hasKey()
-        ? esc(AI.label()) + ' 연결됨 · 데이터는 이 기기에만 저장'
-        : '무료 기본 기능 사용 가능 · 자유 AI 대화는 연결 필요';
+      note.textContent = busy ? (busyLabel || '처리 중이에요…') : !navigator.onLine
+        ? '인터넷이 끊겼어요. 이 앱의 일정과 할 일은 사용할 수 있어요.'
+        : AI.hasKey() ? 'AI가 연결되어 있어요. 일정과 할 일도 여기서 관리하세요.'
+        : '일정과 할 일은 바로 쓸 수 있어요. 자유 대화와 그림은 연결이 필요해요.';
     }
     var badge = $('#aiBadge');
     if (badge) {
@@ -491,19 +513,6 @@
   }
 
   /* 하루에 한 번, 새 대화 화면에 오늘 앞단 카드를 띄웁니다. */
-  function morningNudge() {
-    if (!MO) return;
-    if (MO.progress().started > 0) return;
-    if (new Date().getHours() < 4) return;
-    var key = 'choroki.morning.nudged';
-    try { if (localStorage.getItem(key) === MO.todayKey()) return; } catch (e) { /* 저장 불가 */ }
-    try { localStorage.setItem(key, MO.todayKey()); } catch (e) { /* 무시 */ }
-    if (S.state.chat.length) return;   /* 진행 중인 대화에 끼어들지 않음 */
-    S.addChat('assistant', '오늘(' + MO.dateLabel() + ') 앞단 3종이 준비돼 있습니다.\n' +
-      '· 05:00 10채널 기획·대본\n· 05:15 썸네일 후킹 카피·제목\n· 05:30 빛든강·Music top2010 음악 영상\n\n' +
-      '[▶ 지금 생성]만 누르면 됩니다.', { mode: 'local', card: { type: 'morning' }, chips: [] });
-  }
-
   /* ---------------- 사이드바 ---------------- */
   function renderSidebar() {
     var stats = S.taskStats();
@@ -564,6 +573,7 @@
   }
 
   function newChatNow() {
+    if (busy) { toast('지금 요청이 끝난 뒤 새 대화를 시작해 주세요.'); return; }
     var had = S.state.chat.length;
     if (had && !window.confirm('지금 대화를 마치고 새 대화를 시작할까요? 지금 대화는 왼쪽 “대화 기록”에 남습니다.')) return;
     S.newChat();
@@ -585,6 +595,7 @@
   }
 
   function openThreadNow(id) {
+    if (busy) { toast('지금 요청이 끝난 뒤 다른 대화를 열어 주세요.'); return; }
     var th = S.openThread(id);
     if (!th) { toast('대화를 찾지 못했습니다.', 'err'); return; }
     closeSheet();
@@ -1263,90 +1274,145 @@
     if (el) el.scrollTop = el.scrollHeight;
   }
 
-  function sendMessage(raw) {
+  function replyHere(reply, options) {
+    S.addChat('assistant', reply, Object.assign({ mode:'local', chips:[] }, options || {}));
+    if (S.state.settings.tts) SP.speak(reply);
+    renderChat(true);
+  }
+
+  function showLocal(text, hint) {
+    try {
+      var res = NLU.handleLocal(text);
+      var unhandled = /AI 엔진 미연결|현재 실행할 수 없습니다/.test(res.reply);
+      if (unhandled) {
+        replyHere(hint || '이 요청은 AI 연결이 필요해요. 아직 처리하지 않았어요. 일정·할 일 같은 기본 기능은 연결 없이 쓸 수 있어요.', {
+          card: { type:'settings' }, chips:['도움말']
+        });
+        return;
+      }
+      replyHere(res.reply, { chips:res.chips || [], card:res.card || intentCard(text) });
+      if (res.action && res.action.goto) switchView(res.action.goto);
+    } catch (err) {
+      replyHere('처리하지 못했어요. 새로고침하기 전에 이미 저장됐는지 먼저 확인해 주세요.');
+    }
+  }
+
+  async function sendMessage(raw) {
     var text = String(raw || '').trim();
-    if (!text || busy) return;
+    if (!text) return;
+    if (busy) { toast('지금 요청을 처리 중이에요. 잠시 뒤 보내 주세요.'); return; }
     if (view !== 'chat') switchView('chat');
-    var intent = intentCard(text);
+    var prior = S.state.chat.slice().reverse().find(function (m) { return m.role === 'user'; });
     S.addChat('user', text);
     renderChat(true);
 
+    var explicitLocal = /^(?:업무|작업|할\s*일)\s*(?:등록|추가|[:：])|^기억해(?:\s|[:：])|^도움말$/.test(text);
+    var followRed = /^(?:색(?:은|을)?\s*)?빨간색(?:으로)?(?:\s*(?:넣어|해)\s*줘)?(?:[,.].*)?$/.test(text);
+    var previousDraft = followRed && S.state.chat.slice().reverse().find(function (m) { return m.card && m.card.type === 'calendar-draft'; });
+    var item = !explicitLocal && window.ChorokiRequests && window.ChorokiRequests.readCalendar(text);
+    if (previousDraft && prior && previousDraft.card.draft.source === prior.text) {
+      var old = previousDraft.card.draft;
+      if (S.state.chat.some(function(m){ return m.card && m.card.type === 'calendar-saved' && m.card.id === old.id; })) {
+        replyHere('이미 저장된 일정은 여기서 색을 바꾸지 않았어요. 구글 달력에서 그 일정을 열어 색을 바꿔 주세요.');
+        return;
+      }
+      // Reuse the same preview ID so only one version can be saved.
+      item = Object.assign({},old,{ red:true });
+    }
+    if (item) {
+      if (item.error) { replyHere(item.error); return; }
+      if (!item.google) {
+        var dupe = S.eventsOn(item.date).some(function (e) { return e.time === item.time && e.title === item.title; });
+        if (!dupe) S.addEvent(item);
+        replyHere((dupe ? '같은 일정이 이 앱에 이미 있어요.' : '이 앱의 일정에 넣었어요. 구글 달력에는 넣지 않았어요.') +
+          '\n' + item.date + ' ' + item.time + ' · ' + item.title, { card: { type:'agenda' } });
+      } else {
+        item.id = item.id || crypto.randomUUID().replace(/-/g,'');
+        item.source = text;
+        var recur = item.recurrence.includes('BYDAY=') ? '매주 ' + item.recurrence.split('BYDAY=')[1].split(',').map(function (d) {
+          return { SU:'일', MO:'월', TU:'화', WE:'수', TH:'목', FR:'금', SA:'토' }[d];
+        }).join('·') + '요일' : item.recurrence ? '매일' : '한 번';
+        replyHere('“' + item.title + '”을 이렇게 저장할까요?\n첫 일정 ' + item.date + ' ' + item.time +
+          ' (한국 시간, 1시간)\n' + recur + (item.alarm ? ' · 시작할 때 알림' : ' · 달력 기본 알림') + (item.red ? ' · 빨간색' : ''),
+          { card:{ type:'calendar-draft', draft:item } });
+      }
+      return;
+    }
+
+    if (explicitLocal || /^(오늘|내일)\s*일정|^(메일\s*확인|업무\s*(현황|보여줘))$/.test(text)) {
+      if (/^내일\s*일정/.test(text)) {
+        var date = NLU.extractDateTime('내일').date;
+        var events = S.eventsOn(date);
+        replyHere(events.length ? '이 앱의 내일 일정이에요.\n' + events.map(function(e){return (e.time || '시간 미정')+' · '+e.title;}).join('\n') :
+          '이 앱에 저장된 내일 일정이 없어요.', { chips:['오늘 일정 보여줘'] });
+      } else showLocal(text);
+      return;
+    }
+    if (/^(?:그림|이미지)\s*(?:만들어|생성)(?:\s*(?:해|줘|주세요))*\s*[:：]?\s*[.!]?$/.test(text)) {
+      replyHere('어떤 그림을 만들까요? 예: “그림 만들어 줘: 햇살이 드는 밝은 교회, 세로 화면”.');
+      return;
+    }
     if (window.ChorokiImages && window.ChorokiImages.isImage(text)) {
-      busy = true; renderChat(true);
-      window.ChorokiImages.generate(text).then(function(result) {
-        busy = false;
-        S.addChat('assistant', result.saved ? '이미지를 만들었습니다.' : '이미지를 만들었습니다. 기기 저장에 실패했으니 파일로 저장하세요.', {mode:'hosted',card:{type:'generated-image',id:result.id},chips:[]});
-        renderChat(true);
-      }).catch(function(err) {
-        busy = false;
-        S.addChat('assistant', err.message || '이미지 생성 실패.', {mode:'local',chips:[]});
-        renderChat(true);
-      });
+      var hosted = window.ChorokiCredits && window.ChorokiCredits.hasHosted();
+      if (!hosted && !String(S.state.settings.geminiKey || '').trim()) {
+        replyHere('그림을 만드는 기능이 아직 연결되지 않아 생성하지 않았어요. 설정에서 Gemini 연결을 확인해 주세요. 이미지 모델은 요금이 발생할 수 있어요.', { card:{type:'settings'} });
+        return;
+      }
+      busy = true; busyLabel = '그림을 만드는 중이에요…'; renderChat(true);
+      try {
+        var result = await window.ChorokiImages.generate(text);
+        busy = false; busyLabel = '';
+        replyHere(result.saved ? '이미지를 만들었어요.' : '이미지를 만들었어요. 이 기기에 보관되지는 않으니 아래에서 파일로 저장해 주세요.',
+          { mode:'hosted', card:{type:'generated-image',id:result.id} });
+      } catch (err) {
+        busy = false; busyLabel = '';
+        replyHere(err.message || '이미지를 만들지 못했어요.', { card:{type:'settings'} });
+      }
       return;
     }
 
     if (MO && isMorningRequest(text)) {
-      S.addChat('assistant', '오늘(' + MO.dateLabel() + ') 앞단 3종을 준비해 두었습니다.\n· 05:00 10채널 기획·대본\n· 05:15 썸네일 후킹 카피·제목\n· 05:30 빛든강·Music top2010 음악 영상\n\n아래에서 [▶ 지금 생성]만 누르면 됩니다.',
-        { mode: 'local', card: { type: 'morning' }, chips: [] });
-      renderChat(true);
+      replyHere('아침 제작 도구를 열었어요. 필요한 작업의 “지금 생성”을 눌러 주세요.', {card:{type:'morning'}});
       switchView('morning');
       return;
     }
-
+    if (intentCard(text)) { showLocal(text); return; }
+    // Do not apply actions suggested by an AI response. Only explicit,
+    // validated commands above or the dedicated forms may change records.
     if (AI.hasKey() || (window.ChorokiCredits && window.ChorokiCredits.hasHosted())) {
-      busy = true;
-      renderChat(true);
-      (window.ChorokiCredits ? window.ChorokiCredits.ask({ text: text }) : AI.ask({ text: text })).then(function (res) {
-        busy = false;
-        var added = { tasks: 0, events: 0, memories: 0 };
-        (/^(업무|작업|할\s*일)\s*(등록|추가|:|：)/.test(text) ? res.tasks : []).forEach(function (t) {
-          S.addTask({ title: t.title, module: t.module, priority: t.priority, steps: t.steps, source: AI.providerDef().name });
-          added.tasks++;
-        });
-        res.events.forEach(function (e) { if (S.addEvent(e)) added.events++; });
-        res.memories.forEach(function (m) { if (S.addMemory(m, AI.providerDef().name)) added.memories++; });
-
-        var extra = [];
-        if (added.tasks) extra.push('업무 ' + added.tasks + '건을 업무에 등록했습니다.');
-        if (added.events) extra.push('일정 ' + added.events + '건을 등록했습니다.');
-        if (added.memories) extra.push('기억 ' + added.memories + '건을 저장했습니다.');
-
-        var reply = (res.reply || '요청을 처리했습니다.') + (extra.length ? '\n\n' + extra.join('\n') : '');
-        var card = intent;
-        if (!card && added.tasks) card = { type: 'tasks' };
-        if (!card && added.events) card = { type: 'agenda' };
-        S.addChat('assistant', reply, {
-          mode: res.provider || AI.provider(),
-          chips: extra.length ? ['업무 보여줘', '오늘 일정 보여줘'] : [],
-          card: card
-        });
-        if (S.state.settings.tts) SP.speak(res.reply || '처리했습니다.');
-        renderChat(true);
-      }).catch(function (err) {
-        busy = false;
-        if (window.ChorokiCredits && (window.ChorokiCredits.hasHosted() || /크레딧/.test(err.message))) {
-          S.addChat('assistant', err.message, { mode: 'local', chips: [] });
-          renderChat(true); return;
-        }
-        var res = null;
-        try { res = NLU.handleLocal(text); } catch (e) { res = { reply: '처리에 실패했습니다. 다시 시도해 주세요.', chips: [] }; }
-        var msg = 'AI 실행 실패: ' + err.message;
-        S.addChat('assistant', msg, { mode: 'local', chips: res.chips || [], card: res.card || intent });
-        if (res.action && res.action.goto) switchView(res.action.goto);
-        if (S.state.settings.tts) SP.speak(res.reply);
-        renderChat(true);
-      });
+      busy = true; busyLabel = '답변을 준비하는 중이에요…'; renderChat(true);
+      try {
+        var res = await (window.ChorokiCredits ? window.ChorokiCredits.ask({ text:text }) : AI.ask({ text:text }));
+        busy = false; busyLabel = '';
+        replyHere(res.reply || '답변을 받지 못했어요. 다시 시도해 주세요.', { mode:res.provider || AI.provider() });
+      } catch (err) {
+        busy = false; busyLabel = '';
+        replyHere('AI 답변을 받지 못했어요.\n' + (err.message || '연결을 확인해 주세요.'), { card:{type:'settings'} });
+      }
       return;
     }
+    showLocal(text);
+  }
 
-    /* 로컬 규칙 모드 (AI 키 없이도 실제로 동작) */
-    var res;
-    try { res = NLU.handleLocal(text); }
-    catch (e) { res = { reply: '명령을 처리하지 못했습니다. 다른 표현으로 다시 말씀해 주세요.', chips: ['도움말'] }; }
-    S.addChat('assistant', res.reply, { mode: 'local', chips: res.chips || [], card: res.card || intent });
-    if (res.action && res.action.goto) switchView(res.action.goto);
-    if (S.state.settings.tts) SP.speak(res.reply);
-    renderChat(true);
+  async function saveCalendarDraft(id) {
+    if (busy || S.state.chat.some(function (m) { return m.card && m.card.type === 'calendar-saved' && m.card.id === id; })) return;
+    var message = S.state.chat.slice().reverse().find(function (m) { return m.card && m.card.type === 'calendar-draft' && m.card.draft.id === id; });
+    var draft = message && message.card.draft;
+    if (!draft) return;
+    if (!GO.isConnected()) {
+      replyHere('구글 달력에 연결되지 않아 저장하지 않았어요. Google을 연결한 뒤 이 대화에서 저장 버튼을 다시 눌러 주세요.', {card:{type:'connect'}});
+      return;
+    }
+    busy = true; busyLabel = '구글 달력에 저장하는 중이에요…'; renderChat(true);
+    try {
+      var saved = await GO.calendarAddEvent(Object.assign({durationMin:60},draft));
+      if (!saved.id) throw new Error('등록 결과를 확인할 수 없어요.');
+      busy = false; busyLabel = '';
+      replyHere('구글 달력에 저장했어요: ' + draft.title, {card:{type:'calendar-saved',id:id,url:saved.htmlLink}});
+    } catch (err) {
+      busy = false; busyLabel = '';
+      replyHere('저장 여부를 확인하지 못했어요. 다시 누르기 전에 구글 달력에 이미 있는지 먼저 확인해 주세요.\n' + (err.message || ''), {card:{type:'connect'}});
+    }
   }
 
   /* ---------------- 음성 ---------------- */
@@ -1370,6 +1436,7 @@
         if (!text) { toast('인식된 말이 없습니다. 다시 말씀해 주세요.'); return; }
         inputEl.value = text;
         if (autoSend) sendMessage(text);
+        else { inputEl.focus(); toast('말한 내용을 확인하고 보내기를 눌러 주세요.'); }
       },
       onError: function (msg) {
         micEl.classList.remove('is-live');
@@ -1473,6 +1540,12 @@
       var act = e.target.closest('[data-act]');
       if (!act) return;
       var a = act.dataset.act;
+      if (a === 'fill-chat') {
+        var simpleInput = $('#chatInput');
+        if (simpleInput) { simpleInput.value = act.dataset.text || ''; simpleInput.focus(); }
+        return;
+      }
+      if (a === 'save-calendar-draft') { saveCalendarDraft(act.dataset.id); return; }
       if (a === 'mini-agenda') {
         if (view !== 'chat') switchView('chat');
         sendMessage('오늘 일정 보여줘');
@@ -1623,6 +1696,7 @@
       var input = $('#chatInput');
       var v = input.value.trim();
       if (!v) return;
+      if (busy) { toast('지금 요청을 처리 중이에요. 작성한 문장은 그대로 둘게요.'); return; }
       input.value = '';
       autoGrow(input);
       sendMessage(v);
@@ -1633,7 +1707,7 @@
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitInput(); }
     });
     $('#chatMic').addEventListener('click', function () {
-      startVoice($('#chatMic'), $('#chatInput'), true);
+      startVoice($('#chatMic'), $('#chatInput'), false);
     });
 
     /* 첨부·빠른 도구 */
@@ -1898,7 +1972,6 @@
     } catch (e) { /* 구형 브라우저 */ }
     if (!startView && location.hash) startView = location.hash.replace('#', '');
     if (['chat', 'home', 'morning', 'tasks', 'connect', 'settings', 'shorts', 'profile'].indexOf(startView) === -1) startView = 'chat';
-    morningNudge();
     switchView(startView);
     renderTasks();
     renderConnect();
