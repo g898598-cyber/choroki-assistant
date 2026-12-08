@@ -5,7 +5,7 @@ const urls=new Map(), pending=new Map();
 function isImage(text){
  const t=String(text||'');
  return !/^(업무|작업|할\s*일)\s*(등록|추가|:|：)/.test(t) &&
- !/(쇼츠|숏폼|영상|동영상|대본|프롬프트|설명|캡션|분석|이미지\s*검색)/.test(t) &&
+ !/(대본|프롬프트|설명|캡션|분석|이미지\s*검색)/.test(t) &&
  /(사진|이미지|그림|일러스트|포스터|배경화면|썸네일|로고|그려)/.test(t) &&
  /(만들|생성|제작|그려|디자인|렌더)/.test(t);
 }
@@ -47,9 +47,19 @@ function render(root){
 }
 async function generate(text){
  const C=window.ChorokiCredits;
- if(!C||!C.hasHosted())throw Error('이미지 AI 서버 미연결 · 생성하지 못했습니다. 크레딧 차감 없음.');
- const result=await C.image({text});
- return store(result.image);
+ if(C&&C.hasHosted()){const result=await C.image({text});return store(result.image);}
+ const key=String(window.ChorokiStore?.state?.settings?.geminiKey||'').trim();
+ if(!key)throw Error('이미지 서버가 연결되지 않았습니다. 설정에서 Gemini API 키를 연결한 뒤 다시 요청하세요. 이미지 모델은 별도 과금될 수 있습니다.');
+ if(!confirm('Gemini 이미지 모델에 요청 1회를 보냅니다. 무료 한도가 보장되지 않으며 API 요금이 발생할 수 있습니다. 진행할까요?'))throw Error('이미지 생성 취소 · 요청하지 않았습니다.');
+ const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),120000);
+ try{
+ const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:ctrl.signal,body:JSON.stringify({contents:[{parts:[{text:'Create an actual high-quality image following this request precisely. Preserve requested composition, typography, aspect ratio and character details. Do not return a text-only description. Request: '+text}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
+ const body=await response.json();
+ if(!response.ok)throw Error('이미지 모델 오류 '+response.status+': '+(body.error?.message||'권한 또는 사용 한도를 확인하세요.'));
+ const part=(body.candidates||[]).flatMap(c=>c.content?.parts||[]).find(p=>p.inlineData?.data);
+ if(!part)throw Error('이미지 파일이 반환되지 않았습니다. 요청 또는 모델 권한을 확인하세요.');
+ return await store(part.inlineData);
+ }catch(e){if(e.name==='AbortError')throw Error('이미지 응답 시간 초과. 중복 과금을 피하기 위해 자동 재시도하지 않습니다.');throw e}finally{clearTimeout(timer)}
 }
 window.ChorokiImages={isImage,generate,render,imageBlob};
 })();
